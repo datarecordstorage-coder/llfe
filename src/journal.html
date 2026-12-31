@@ -1,0 +1,62 @@
+<div id="reader">
+  <div id="mast">
+    <button id="back-cover" aria-label="Life Engine, return to the beginning">
+      <svg viewBox="0 0 46 46" width="43" height="43" fill="none" stroke="currentColor" aria-hidden="true">
+        <circle cx="23" cy="23" r="18.3"/><circle cx="23" cy="23" r="15" stroke-dasharray=".7 2.65"/>
+        <path d="M23 0C25 18 27 20 45 23Q25 24 23 46Q21 24 1 23Q21 22 23 0" fill="currentColor" stroke="none"/>
+        <path d="M10 10L36 36M36 10L10 36"/><circle cx="23" cy="23" r="2" fill="#e1eff8"/>
+      </svg><span>Life Engine</span>
+    </button>
+    <button id="edit-date"></button>
+    <div class="topTools">
+      <button id="motion" title="Pause motion" aria-label="Pause motion"><i data-i="Pause"></i></button>
+      <button id="notes" data-action="sources">The science</button>
+      <button id="chapters">Chapters <svg width="19" height="16" viewBox="0 0 19 16" aria-hidden="true"><path d="M0 5H19M0 11H19" stroke="currentColor" stroke-width="1.6"/></svg></button>
+    </div>
+  </div>
+  <div id="book" aria-label="Your life story">
+    <article id="cover" data-page="0">
+      <div id="skyline" aria-hidden="true"></div>
+      <div class="cover-art">
+        <div class="chronometer" aria-hidden="true">
+          <svg viewBox="-200 -200 400 400" fill="none">
+            <circle r="188" stroke="#fff" stroke-opacity=".72" stroke-width=".65"/>
+            <circle r="181" stroke="#fff" stroke-opacity=".75" stroke-width="4" stroke-dasharray="0.7 5.62"/>
+            <circle r="178" stroke="#fff" stroke-opacity=".87" stroke-width="9" stroke-dasharray="1 92.2"/>
+            <path d="M0-198V-172 M0 198V172" stroke="#fff"/>
+            <path d="M0-198L3-188L0-178L-3-188ZM0 198L3 188L0 178L-3 188Z" fill="#fff"/>
+          </svg>
+        </div>
+        <h1 aria-label="Life Engine"><span aria-hidden="true">Life</span><span aria-hidden="true">Engine</span></h1>
+        <div id="clock-piece" aria-label="Three-dimensional hourglass. Drag to rotate." role="group" tabindex="0"></div>
+      </div>
+      <div id="beginning">
+        <p>Your story began on</p>
+        <form id="begin-form" novalidate>
+          <div class="date-box">
+            <input id="dd" name="day" aria-label="Birth day" placeholder="DD" maxlength="2" type="text" inputmode="numeric" autocomplete="bday-day" required><span>/</span>
+            <input id="mm" name="month" aria-label="Birth month" placeholder="MM" maxlength="2" type="text" inputmode="numeric" autocomplete="bday-month" required><span>/</span>
+            <input id="yyyy" name="year" aria-label="Birth year" placeholder="YYYY" maxlength="4" type="text" inputmode="numeric" autocomplete="bday-year" required>
+          </div>
+          <button type="submit">Begin journey <i data-i="ArrowRight"></i></button>
+        </form>
+        <button id="precise">+ Add birth time &amp; time zone</button>
+        <div role="alert" id="begin-error"></div>
+      </div>
+      <div class="cover-bottom"><span><svg width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6" fill="none"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 018 0v3M12 14v3"/></svg>Private on this device</span>
+        <button id="read-sample">Explore a sample <i data-i="ArrowDown"></i></button></div>
+    </article>
+  </div>
+  <div id="book-foot" hidden>
+    <button id="prev-page" aria-label="Previous chapter"><i data-i="ArrowLeft"></i></button>
+    <div id="rail"></div>
+    <button id="next-page"><span>Next</span><i data-i="ArrowRight"></i></button>
+  </div>
+</div>
+<button id="to-story" class="secondary"><i data-i="ArrowLeft"></i> Back to story</button>
+<dialog id="contents" aria-label="All chapters">
+  <div class="between"><h2>Chapters</h2><button class="circle" id="dismiss" aria-label="Close chapters"><i data-i="X"></i></button></div>
+  <p id="index-note"></p>
+  <div id="all-chapters"></div>
+  <div class="between"><button id="details-view">Full dashboard <i data-i="ArrowUpRight"></i></button><button id="new-profile">Change birth date</button></div>
+</dialog>

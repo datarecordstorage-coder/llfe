@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f8faff">
+<meta name="description" content="Explore your age, an estimate of your heartbeats, and Earth's journey around the Sun since birth. Interactive 3D with NASA imagery, local time zones and USGS earthquake data.">
+<title>Life Engine · Your life in motion</title>
+<meta property="og:title" content="Life Engine · Your life in motion">
+<meta property="og:description" content="Explore your age, biology and journey through the solar system in 3D.">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 42 42'%3E%3Cg fill='none' stroke='%235ff2d8' stroke-width='3' transform='rotate(-36 21 21)'%3E%3Ccircle cx='21' cy='21' r='13'/%3E%3Cellipse cx='21' cy='21' rx='22' ry='6'/%3E%3C/g%3E%3C/svg%3E">
+<style>__STYLE__</style>
+</head>
+<body>
+<a class="skip" href="#snapshot">Skip to life stats</a>
+<header>
+  <div class="wrap bar">
+    <a class="brand" href="#overview" aria-label="Life Engine home"><svg width="42" height="42" viewBox="0 0 46 46" fill="none" stroke="currentColor" aria-hidden="true"><g transform="rotate(-36 23 23)" stroke-width="2.6"><circle cx="23" cy="23" r="15"/><path d="M8 17.6C-12 24 13 34 38 28.4C58 22 33 12 8 17.6Z" transform="rotate(-8 23 23)"/><circle cx="39" cy="12" r="3" fill="currentColor" stroke="none"/></g></svg>Life Engine</a>
+    <nav id="nav" aria-label="Main">
+      <a href="#overview" class="selected">Overview</a>
+      <a href="#biology">Biology</a>
+      <a href="#space">Solar System</a>
+      <a href="#timeline">Timeline</a>
+      <button data-action="earth">Earth Now</button>
+    </nav>
+    <div class="tools">
+      <button class="sources" data-action="sources"><i data-i="BookOpen"></i><span>Sources</span></button>
+      <button class="circle" data-action="settings" aria-label="Settings" title="Settings"><i data-i="SlidersHorizontal"></i></button>
+      <button class="circle" id="menu" aria-expanded="false" aria-label="Toggle navigation" aria-controls="nav"><i data-i="Menu"></i></button>
+    </div>
+  </div>
+</header>
+<main id="overview">
+  <div id="sky" aria-hidden="true"><canvas id="stars"></canvas></div>
+  <div class="wrap hero">
+    <div class="intro">
+      <div class="eyebrow"><b class="led"></b> Real-time life simulator</div>
+      <h1>Your life,<br><em>in motion.</em></h1>
+      <p id="intro-text">See how long you’ve lived, estimate your heartbeats, and trace Earth’s path around the Sun since birth.</p>
+      <div class="actions">
+        <button class="primary" data-action="birth" id="launch"><i data-i="CalendarDays"></i><span>Enter birth date</span><i data-i="ArrowRight"></i></button>
+        <a class="subtle" href="#snapshot" id="explore"><i data-i="CirclePlay"></i><span>Explore demo</span></a>
+      </div>
+    </div>
+    <div id="stage">
+      <div id="globe" class="viewer" role="group" tabindex="0" aria-label="3D Earth. Drag, use arrow keys or pinch to rotate and zoom."></div>
+      <div class="globe-tools">
+        <span class="grip"><i data-i="Hand"></i> Drag to rotate</span>
+        <div class="rocker">
+          <button id="pause" aria-label="Pause rotation" title="Pause rotation"><i data-i="Pause"></i></button>
+          <button id="sunlight" aria-pressed="false" title="Day and night at the selected time" aria-label="Day and night at the selected time"><i data-i="Sun"></i></button>
+          <button id="out" aria-label="Zoom out" title="Zoom out"><i data-i="Minus"></i></button>
+          <button id="in" aria-label="Zoom in" title="Zoom in"><i data-i="Plus"></i></button>
+          <button id="expand" aria-label="Expand Earth" title="Expand Earth"><i data-i="Maximize"></i></button>
+        </div>
+      </div>
+      <span id="sun-label" hidden></span>
+      <button id="return" class="secondary" hidden><i data-i="ArrowLeft"></i> Back to overview</button>
+    </div>
+  </div>
+  <div class="wrap">
+    <section id="snapshot">
+      <div class="section-title"><div class="inline"><h2>Life at a glance</h2><span class="live" id="live"><b class="led"></b>Live</span></div>
+      <button class="profile" data-action="birth"><span id="sample">Sample profile</span><span id="born"></span><i data-i="Pencil"></i></button></div>
+      <div id="cards"></div>
+      <div class="timebar panel">
+        <button id="reset-time" class="secondary"><i data-i="History"></i> <span>Back to now</span></button>
+        <div class="time-control"><div class="between"><button id="start-time">Birth</button><output id="instant" for="travel"></output><button id="now-time">Now</button></div><input type="range" min="0" max="1000000" value="1000000" id="travel" aria-label="Rewind all life stats"></div>
+        <button id="save" class="circle" title="Download life summary" aria-label="Download life summary"><i data-i="Download"></i></button>
+      </div>
+      <p class="note" id="time-note"></p>
+    </section>
+    <section id="biology">
+      <div class="section-title"><div><div class="eyebrow">01 / Biology</div><h2>Inside your body</h2></div>
+      <button class="secondary" data-action="settings"><i data-i="SlidersHorizontal"></i> Adjust rates</button></div>
+      <div class="panel split">
+        <div class="model">
+          <div id="dna" tabindex="0" class="viewer" role="group" aria-label="Illustrative DNA double helix. Use arrow keys or drag to rotate."></div>
+          <div class="footnote"><i data-i="Dna"></i> DNA double helix · Illustration</div>
+          <button id="spin" class="circle" aria-label="Pause helix"><i data-i="Pause"></i></button>
+        </div>
+        <div class="block">
+          <h3>Daily rhythms</h3>
+          <p>These lifetime estimates assume constant rates. Age, activity and sleep can change the actual totals.</p>
+          <div id="rates"></div>
+          <div class="file">
+            <h4>Recorded steps <span class="tag">Local CSV</span></h4>
+            <p id="step-totals">Use a file of daily totals to see only the steps you recorded.</p>
+            <input type="file" accept=".csv,text/csv" id="upload" hidden>
+            <div class="inline"><button class="text" id="pick"><i data-i="Upload"></i> Import CSV</button><button class="text" id="format">File format</button><button class="text" id="drop" hidden>Remove</button></div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section id="space">
+      <div class="section-title"><div><div class="eyebrow">02 / Solar system</div><h2>Your age on other planets</h2></div></div>
+      <div class="panel split solar">
+        <div class="model">
+          <div id="orrery" class="viewer" role="group" aria-label="3D solar system. Drag or use arrows to rotate. Select a planet in the list." tabindex="0"></div>
+          <button id="scale" class="secondary">Use true distances</button>
+          <div id="solar-keys" class="rocker"><button aria-label="Zoom out of orbits" id="less"><i data-i="Minus"></i></button><button id="more" aria-label="Zoom in on orbits"><i data-i="Plus"></i></button><button id="home" aria-label="Reset orbital view"><i data-i="RotateCcw"></i></button></div>
+          <div class="footnote" id="solar-note">Distances compressed · Sizes illustrative</div>
+        </div>
+        <div class="block">
+          <div id="planet-read"></div>
+          <div id="planet-list"></div>
+        </div>
+        <div class="under">
+          <button class="secondary" id="play-orbits"><i data-i="Play"></i><span>Play 30 days/s</span></button>
+          <div class="time-control"><div class="between"><button id="ss-start">Birth</button><output for="ss-time" id="ss-date"></output><button id="ss-now">Now</button></div><input id="ss-time" type="range" min="0" max="1000000" value="1000000" aria-label="Solar system date and life stats"></div>
+        </div>
+      </div>
+    </section>
+    <section id="timeline">
+      <div class="section-title"><div><div class="eyebrow">03 / Timeline</div><h2>Life milestones</h2></div><button class="secondary" data-action="compare"><i data-i="Users"></i> Compare</button></div>
+      <div class="panel milestones">
+        <div><div class="mono">Next birthday</div><h3 id="birthday"></h3><p id="count"></p></div>
+        <div id="milestones"></div>
+      </div>
+      <div class="panel weeks">
+        <div class="between"><h3>Life in weeks</h3><label>View <select id="span"><option>80</option><option>90</option><option>100</option><option>120</option><option>140</option></select> years</label></div>
+        <p id="week-totals"></p><canvas id="weekmap" role="img" aria-label="Weeks elapsed and remaining in the chosen window" tabindex="0"></canvas><p id="week-label">Select a week to see its dates. Use the arrow keys to move.</p>
+      </div>
+    </section>
+    <aside class="panel" id="world"><div><div class="eyebrow">04 / Earth Now</div><h2>Earthquakes around the world</h2><p>Explore the USGS catalog of magnitude 4.5+ earthquakes from the past day.</p></div><button data-action="earth" class="primary"><i data-i="Globe2"></i> Explore Earth<i data-i="ArrowUpRight"></i></button></aside>
+    <footer><span>Life Engine</span><button data-action="sources">Data &amp; methodology</button><button id="classic">Classic dashboard ↗</button><button data-action="reset">Clear my data</button><a href="#overview">Back to top ↑</a></footer>
+  </div>
+</main>
+<dialog id="modal" aria-labelledby="dialog-title"><div class="between"><h2 id="dialog-title"></h2><button class="circle" aria-label="Close dialog" id="close"><i data-i="X"></i></button></div><div id="content"></div></dialog>
+<dialog id="events" aria-label="Earthquake explorer">
+  <div id="atlas"></div>
+  <div id="event-panel">
+    <div class="between"><h2>Earth Now</h2><button id="close-events" class="circle" aria-label="Close earthquake explorer"><i data-i="X"></i></button></div>
+    <h4>USGS · M4.5+ in 24 hours</h4>
+    <p id="feed" role="status"></p>
+    <button class="text" id="refresh"><i data-i="RefreshCw"></i> Refresh feed</button>
+    <div id="event-list"></div>
+  </div>
+</dialog>
+<div id="status" role="status" hidden></div>
+<noscript>Enable JavaScript for the 3D scenes and local calculations.</noscript>
+<script>__SCRIPT__</script>
+</body></html>

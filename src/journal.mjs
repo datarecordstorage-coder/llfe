@@ -1,0 +1,854 @@
+import { renderTrend } from './trends.mjs';
+import { Temporal } from '@js-temporal/polyfill';
+import { timepiece } from './timepiece.mjs';
+import { gallery } from './sculpture.mjs';
+import {
+  names,
+  format as fmt,
+  sky,
+  calendarFacts,
+  birthdays,
+  histories,
+  worldRows,
+  yearsOnPlanet,
+  localSky,
+} from './facts.mjs';
+import { DAY, age, parseBirth, summary, planets, position, speed } from './model.mjs';
+import { id, clamp, reduced } from './scene.mjs';
+import { icon, hydrate } from './icons.mjs';
+
+const pad = (n) => String(n).padStart(2, '0');
+const rows = (pairs) =>
+  pairs.map(([k, v]) => `<div class="fact"><span>${k}</span><strong>${v}</strong></div>`).join('');
+const link = (u, title) => `<a target="_blank" rel="noreferrer" href="${u}">${title} ↗</a>`;
+const artTitles = [
+  '',
+  'Earth · sunlight at birth',
+  'Blood flow · Blender illustration',
+  'DNA · double helix',
+  'Sun & Earth · scaled for clarity',
+  'Orbits · compressed distances',
+  'Neuron · illustration',
+  'Earth · satellite composite',
+  'Moon · phase at birth',
+  'Webb · telescope study',
+  'Clock · UTC',
+  'One dot per week · 5,200 dots',
+  'Growth · illustration',
+  'Two birth moons',
+  'Celestial sphere',
+];
+const headings = [
+  '',
+  'The day you <em>arrived.</em>',
+  'The rhythm of <em>your heart.</em>',
+  'Behind <em>closed eyes.</em>',
+  'Always in <em>motion.</em>',
+  'A year is <em>relative.</em>',
+  'The shape of <em>time.</em>',
+  'The world you <em>entered.</em>',
+  'Your first <em>Moon.</em>',
+  'Your place in <em>history.</em>',
+  'A date to <em>remember.</em>',
+  'One week <em>at a time.</em>',
+  'A glimpse <em>ahead.</em>',
+  'Two lives, <em>side by side.</em>',
+  'Behind the <em>numbers.</em>',
+];
+const buttons = [
+  '',
+  'Your calendar',
+  'Change rates',
+  'Explore biology',
+  'Explore orbits',
+  'All eight planets',
+  'Explore time',
+  'Compare the world',
+  'Your birth sky',
+  'View history',
+  'All milestones',
+  'Explore every week',
+  'Projection details',
+  'Set second date',
+  'Methods & sources',
+];
+const palette = [
+  '',
+  '#ddebfd',
+  '#fce6e5',
+  '#d8f1f1',
+  '#ffeed7',
+  '#dceaf9',
+  '#eee4fc',
+  '#d8edf9',
+  '#dae5fb',
+  '#f2e6d8',
+  '#f5e6d3',
+  '#dcf0e8',
+  '#e2efd6',
+  '#e7e1f8',
+  '#f4e4cc',
+];
+const secondaries = [
+  '',
+  'View dashboard',
+  'How it works',
+  'Import steps',
+  'Distance formula',
+  'Time machine',
+  'Life milestones',
+  'Earthquakes now',
+  'Sunrise & sunset',
+  'Telescope facts',
+  'Life calendar',
+  'Compare dates',
+  'Life in weeks',
+  'Compare ages',
+  'Download CSV',
+];
+const pages = names
+  .map((name, k) => {
+    const i = k + 1;
+    const controls = {
+      4: '<label class="slider-label">Travel through time <output id="orbit-date"></output></label><input type="range" aria-label="Date along the orbit" id="orbit-range" min="0" max="10000" value="10000">',
+      5: `<div class="chooser"><select aria-label="Choose a planet" id="pick-planet">${planets.map((p, j) => `<option value="${j}" ${j === 3 ? 'selected' : ''}>${p.name}</option>`).join('')}</select><button id="toggle-epoch">Show today</button></div>`,
+      12: '<label class="slider-label" for="future-year">Years from today <output id="f-label">10</output></label><input id="future-year" type="range" min="1" max="50" value="10">',
+    };
+    return `<article class="spread spread-${i}" style="--wash:${palette[i]}" id="story-${i}" data-page="${i}">
+    <div class="leaf">
+      <div class="copy">
+        <div class="folio"><span>${pad(i)}</span> ${name}</div>
+        <h2>${headings[i]}</h2>
+        <div class="sentence" id="sentence-${i}"></div>
+        ${controls[i] || ''}
+        <div class="pair" id="pair-${i}"></div>
+        ${[2, 4, 7, 8].includes(i) ? '<div id="curve-' + i + '" class="series-chart"></div>' : ''}
+        <div class="links"><button class="ink-btn" id="primary-${i}">${buttons[i]}<i data-i="ArrowUpRight"></i></button><button class="minor" id="minor-${i}">${secondaries[i]}</button></div>
+      </div>
+      <div class="visual" id="exhibit-${i}" role="group" aria-label="${artTitles[i]}. Drag or use arrow keys to rotate." tabindex="0">
+        <div class="celestial-ring"></div><div class="figure-note"><i data-i="Hand"></i>${artTitles[i]}</div>
+      </div>
+    </div>
+  </article>`;
+  })
+  .join('');
+export function journal(api) {
+  const book = id('book'),
+    menu = id('contents'),
+    content = id('content');
+  let active = 0,
+    paused = reduced,
+    key,
+    base,
+    history,
+    secondaryDate,
+    profileKey = '',
+    entry = null;
+  const state = { planet: 3, path: 1, present: false, future: 10, second: null };
+  const run = () => !paused;
+  timepiece(id('clock-piece'), run);
+  const art = gallery(run);
+  book.insertAdjacentHTML('beforeend', pages);
+  hydrate(book);
+  const hour = (t) =>
+    new Date(Math.round(t / 60000) * 60000).toLocaleTimeString('en-GB', {
+      timeStyle: 'short',
+      timeZone: base.p.zone,
+    });
+  const date = (t) => api.short(t);
+
+  const pick = (k, fn) => id(k).addEventListener('click', fn);
+  const part = (k) => id(k).value.trim();
+  const text = (k, v) => {
+    if (id(k).textContent !== String(v)) id(k).textContent = v;
+  };
+  const html = (k, v) => {
+    if (id(k).innerHTML !== v) id(k).innerHTML = v;
+  };
+  function motion() {
+    id('motion').replaceChildren(icon(paused ? 'Play' : 'Pause'));
+    id('motion').title = paused ? 'Resume motion' : 'Pause motion';
+    id('motion').setAttribute('aria-label', id('motion').title);
+  }
+  motion();
+  pick('motion', () => {
+    paused = !paused;
+    motion();
+  });
+  function setDate(p) {
+    const [yr, mo, d] = p?.date.split('-') || ['', '', ''];
+    id('yyyy').value = yr;
+    id('dd').value = d;
+    id('mm').value = mo;
+  }
+  function newKey() {
+    const { p, b, start, demo } = api.read();
+    return [start, p.zone, demo, p.time].join('|');
+  }
+  function resetFacts() {
+    const { p, b, start, demo } = api.read();
+    profileKey = newKey();
+    key = '';
+    base = { p, b, start, demo };
+    state.second = null;
+    secondaryDate = null;
+    if (!demo) setDate(p);
+    else setDate();
+    text('precise', !demo && p.time ? `${p.time} · ${p.zone} · Edit` : '+ Add birth time & time zone');
+    text(
+      'index-note',
+      demo
+        ? 'Sample profile · 1 January 2000. Enter a birth date to make it yours.'
+        : 'Born ' + date(start) + ' · ' + (p.time || 'noon assumed') + ' · ' + p.zone,
+    );
+    text('edit-date', (demo ? 'Sample · ' : '') + date(start) + '  ↗');
+    text('new-profile', demo ? 'Enter birth date' : 'Change birth date');
+    id('read-sample').firstChild.nodeValue = demo ? 'Explore a sample ' : 'Continue reading ';
+    state.sky = null;
+  }
+  resetFacts();
+  function prepare() {
+    if (profileKey !== newKey()) resetFacts();
+    const { p, b, start, demo } = api.read();
+    const now = Date.now(),
+      elapsed = now - start;
+    const a = age(b, now),
+      s = summary(p, start, now);
+    const day = Temporal.Instant.fromEpochMilliseconds(now)
+      .toZonedDateTimeISO(p.zone)
+      .toPlainDate()
+      .toString();
+    if (!state.sky) state.sky = sky(start);
+    if (key !== day) {
+      key = day;
+      base.calendar = calendarFacts(b, now);
+      base.world = worldRows(b.year);
+      history = histories
+        .map(([d, name, url]) => ({
+          date: d,
+          title: name,
+          url,
+          diff: b.toPlainDate().until(Temporal.PlainDate.from(d)).days,
+        }))
+        .filter((e) => e.date <= day);
+    }
+    Object.assign(state, {
+      start,
+      now,
+      bpm: p.bpm,
+      weeks: Math.floor(s.days / 7),
+      key: profileKey + '|' + (secondaryDate?.epochMilliseconds || ''),
+    });
+    Object.assign(base, { p, b, start, now, demo, elapsed, a, s, day });
+  }
+  function data() {
+    prepare();
+    const { p, b, start, now, a, s, calendar: c, world: w, elapsed } = base;
+    const f = state.sky,
+      year = b.year;
+    const ys = a.span.years;
+    const unit = (n, v) => fmt(n) + ' ' + v + (n === 1 ? '' : 's');
+    const info = (line, pairs) => {
+      html('sentence-' + active, line);
+      html('pair-' + active, rows(pairs));
+    };
+    const since = elapsed / DAY;
+    switch (active) {
+      case 1:
+        info(
+          `It was a <b>${c.weekday}</b>, day ${b.dayOfYear} of ${year}. ${p.time ? 'Your local birth time was ' + p.time + '.' : 'Using noon in ' + p.zone + ' (about ±12 h).'}`,
+          [
+            ['Time alive', fmt(s.seconds) + ' sec'],
+            ['Calendar age', ys + 'y ' + a.span.months + 'm ' + a.span.days + 'd'],
+          ],
+        );
+        break;
+      case 2:
+        info(
+          `At ${p.bpm} beats a minute, your heart would have beaten <b>${fmt(s.beats)} times</b> since birth. This uses a steady rate, so it’s an estimate.`,
+          [
+            ['Breaths at ' + p.rpm + '/min', '≈ ' + fmt(s.breaths)],
+            ['Beats in 24 hours', fmt(p.bpm * 1440)],
+          ],
+        );
+        break;
+      case 3:
+        info(
+          `As you sleep, cells keep working. At <b>${p.sleep} hours a night</b>, you’ve spent an estimated ${fmt(Math.floor(s.sleep))} hours asleep.`,
+          [
+            ['Days asleep', '≈ ' + fmt(Math.floor(s.sleep / 24))],
+            ['Hours awake', '≈ ' + fmt(Math.floor(elapsed / 3600000 - s.sleep))],
+          ],
+        );
+        break;
+      case 4: {
+        const t = start + Math.floor(elapsed * state.path);
+        const dist = api.path(t);
+        text('orbit-date', date(t));
+        info(
+          `Since birth, Earth has carried you roughly <b>${dist > 1e9 ? (dist / 1e9).toFixed(3) + ' billion' : fmt(Math.round(dist))} km</b> around the Sun by this date.`,
+          [
+            ['Orbital speed', speed(t).toFixed(2) + ' km/s'],
+            ['Distance from Sun', position('Earth', t).au.toFixed(4) + ' AU'],
+          ],
+        );
+        break;
+      }
+      case 5: {
+        const pl = planets[state.planet],
+          t = state.present ? now : start;
+        info(
+          `In ${pl.name} years, your age today is <b>${yearsOnPlanet(start, now, state.planet).toFixed(3)}</b>. A year there lasts ${fmt(+pl.period.toFixed(2))} Earth days.`,
+          [
+            ['Orbits shown', state.present ? 'Today' : 'At birth'],
+            [pl.name + ' to Sun', position(pl.name, t).au.toFixed(4) + ' AU'],
+          ],
+        );
+        break;
+      }
+      case 6: {
+        const part = 100 * Math.min(1, 365.25 / since);
+        info(
+          `At age ten, one year is a tenth of a lifetime. The past year accounts for <b>${part.toFixed(2)}%</b> of yours so far. A way to picture time, not a brain measurement.`,
+          [
+            ['Hours lived', fmt(Math.floor(s.seconds / 3600))],
+            ['Minutes lived', fmt(Math.floor(elapsed / 60000))],
+          ],
+        );
+        break;
+      }
+      case 7: {
+        const row = w[0];
+        info(
+          row.original
+            ? `In ${year}, the world was home to an estimated <b>${(row.original / 1e9).toFixed(3)} billion people.</b> The World Bank reports annual population estimates.`
+            : `The World Bank series has no estimate for ${year}. Its latest global population estimate is <b>${row.now}</b> in ${row.last}.`,
+          [
+            ['Population in ' + row.last, row.now],
+            ['Urban share in ' + (row.original ? year : w[1].last), row.original ? w[1].at : w[1].now],
+          ],
+        );
+        break;
+      }
+      case 8:
+        info(
+          `A <b>${f.label.toLowerCase()}</b> marked your arrival. About ${f.lit.toFixed(1)}% of its near side was illuminated ${p.time ? 'at your birth time' : 'at the assumed noon birth time'}.`,
+          [
+            ['Center-to-center', fmt(Math.round(f.km)) + ' km'],
+            ['First full moon after birth', date(f.full)],
+          ],
+        );
+        break;
+      case 9: {
+        const e = history.at(-1);
+        info(
+          `${e.title} on <b>${api.short(Date.parse(e.date + 'T12:00:00Z'), 'UTC')}</b>. ${e.diff === 0 ? 'That was your birth date.' : e.diff > 0 ? 'You were ' + unit(e.diff, 'day') + ' old.' : 'You arrived ' + unit(-e.diff, 'day') + ' later.'}`,
+          [
+            ['Events in your lifetime', history.filter((e) => e.diff >= 0).length + ' of ' + history.length],
+            [
+              'Since launch',
+              fmt(Temporal.PlainDate.from(e.date).until(Temporal.PlainDate.from(base.day)).days) + ' days',
+            ],
+          ],
+        );
+        break;
+      }
+      case 10: {
+        const gap = Math.ceil((a.next.epochMilliseconds - now) / 1000);
+        const next = birthdays(b, now)[0];
+        info(
+          `Your next birthday falls on <b>${date(a.next.epochMilliseconds)}</b>. Before long, you’ll cross another milestone in hours, minutes or seconds.`,
+          [
+            [
+              'Birthday countdown',
+              Math.floor(gap / 86400) +
+                'd ' +
+                pad(Math.floor(gap / 3600) % 24) +
+                'h ' +
+                pad(Math.floor(gap / 60) % 60) +
+                'm ' +
+                pad(gap % 60) +
+                's',
+            ],
+            [next[0], date(next[1])],
+          ],
+        );
+        break;
+      }
+      case 11:
+        info(
+          `You’ve lived <b>${fmt(state.weeks)} full weeks</b>. Each dot marks one week on a 5,200-week spiral. The display stops there, whatever your age.`,
+          [
+            ['Weekend dates', fmt(c.weekend)],
+            ['Leap days encountered', fmt(c.leapdays)],
+          ],
+        );
+        break;
+      case 12: {
+        const t = futureTime(now, p.zone);
+        text('f-label', state.future);
+        info(
+          `On <b>${date(t)}</b>, you’d be ${unit(age(b, t).span.years, 'year')} old. Move the slider to explore another point in your future.`,
+          [
+            ['Elapsed days', fmt(Math.floor((t - start) / DAY))],
+            ['Earth orbits', yearsOnPlanet(start, t, 2).toFixed(3)],
+          ],
+        );
+        break;
+      }
+      case 13: {
+        const first = start,
+          other = secondaryDate?.epochMilliseconds;
+        info(
+          !other && other !== 0
+            ? 'Enter a second birth date. See the gap between your lives and <b>compare the two moons</b> that greeted you. Both show your Moon until then.'
+            : `Your lives began <b>${fmt(+(Math.abs(first - other) / DAY).toFixed(3))} days apart</b>. The larger Moon shows the illumination on your date.`,
+          [
+            [date(start), f.lit.toFixed(1) + '% lit'],
+            [
+              secondaryDate ? date(other) : 'Second date',
+              state.second ? state.second.lit.toFixed(1) + '% lit' : 'Choose date',
+            ],
+          ],
+        );
+        break;
+      }
+      case 14:
+        info(
+          'Your time comes from the clock. Positions come from astronomy models. Body counters are <b>estimates</b>. Open the methods to see how each result was calculated.',
+          [
+            ['Time zone', p.zone],
+            ['Birth time', p.time || '12:00 assumed'],
+          ],
+        );
+        break;
+    }
+    const graph = id('curve-' + active);
+    if (graph) renderTrend(graph, active, { ...state, year: b.year });
+    art(active, state);
+  }
+  function futureTime(now, zone) {
+    return Temporal.Instant.fromEpochMilliseconds(now).toZonedDateTimeISO(zone).add({ years: state.future })
+      .epochMilliseconds;
+  }
+  function explain(title, pairs, foot = '') {
+    api.show(title, '<div class="info-table">' + rows(pairs) + '</div><p>' + foot + '</p>');
+  }
+  function showRise() {
+    api.show(
+      'Sky over your birthplace',
+      `<form id="horizon-form"><p>Choose the nearest city or enter your birthplace coordinates. Use the birth time zone ${base.p.zone} for local times. This uses a sea-level horizon.</p>
+    <label>City<select id="city"><option value="">Manual coordinates</option><option value="28.6139,77.2090">New Delhi</option><option value="19.076,72.878">Mumbai</option><option value="12.972,77.595">Bengaluru</option><option value="22.573,88.364">Kolkata</option><option value="26.912,75.787">Jaipur</option><option value="26.847,80.946">Lucknow</option><option value="25.594,85.138">Patna</option><option value="17.385,78.487">Hyderabad</option><option value="13.083,80.271">Chennai</option><option value="51.507,-.128">London</option><option value="40.713,-74.006">New York</option></select></label>
+    <div class="row"><label>Latitude<input type="number" step="any" min="-90" max="90" id="lat" required></label><label>Longitude<input id="lon" type="number" step="any" min="-180" max="180" required></label></div>
+    <button class="primary">Calculate for ${date(base.start)}</button><div id="rise-results" role="status"></div></form>`,
+    );
+    id('city').onchange = (e) => {
+      const [u = '', v = ''] = e.target.value.split(',');
+      id('lat').value = u;
+      id('lon').value = v;
+    };
+    id('horizon-form').onsubmit = (e) => {
+      e.preventDefault();
+      const results = localSky(base.b, Number(part('lat')), Number(part('lon')));
+      html(
+        'rise-results',
+        rows(
+          ['Sunrise', 'Sunset', 'Moonrise', 'Moonset'].map((v, i) => [
+            v,
+            results[i] === null ? 'No crossing' : hour(results[i]),
+          ]),
+        ),
+      );
+    };
+  }
+  function other() {
+    api.show(
+      'Second birth date',
+      `<form id="pair-form"><p>Use the same time zone, ${base.p.zone}. An empty time uses noon. The comparison stays in memory.</p>
+    <div class="row"><label>Date<input id="other-day" type="date" min="1900-01-01" required></label><label>Time (optional)<input type="time" id="other-clock"></label></div><div id="other-err" class="error"></div><button class="primary">Compare these moons</button></form>`,
+    );
+    id('pair-form').onsubmit = (e) => {
+      e.preventDefault();
+      try {
+        secondaryDate = parseBirth({ date: part('other-day'), time: part('other-clock'), zone: base.p.zone });
+        state.second = sky(secondaryDate.epochMilliseconds);
+        id('modal').close();
+        data();
+      } catch (err) {
+        text('other-err', err.message);
+      }
+    };
+  }
+
+  function details(i) {
+    prepare();
+    const { p, b, start, a, calendar: c, world: w, s, now } = base;
+    const f = state.sky;
+    if (i === 1)
+      explain(
+        'Your calendar',
+        [
+          ['Born on', c.weekday + ', ' + date(start)],
+          ['ISO week of birth', b.weekOfYear],
+          ['Day of the year', b.dayOfYear + ' / ' + b.daysInYear],
+          ['Completed days', fmt(s.days)],
+          ['Leap days encountered', c.leapdays],
+          ['Same weekday birthdays', c.match],
+          ['Next exact weekday match', c.nextSame],
+          ...['Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays', 'Sundays'].map(
+            (d, j) => [d, fmt(c.weekdays[j])],
+          ),
+        ],
+        'Weekday counts include the dates of birth and today in ' +
+          p.zone +
+          '. A February 29 weekday match requires another February 29.',
+      );
+    if (i === 2) api.preferences();
+    if (i === 3) lab('biology');
+    if (i === 4) lab('space');
+    if (i === 5)
+      explain(
+        'Your age across the planets',
+        planets.map((d, k) => [d.name, yearsOnPlanet(start, now, k).toFixed(4) + ' years']),
+        'Each age divides the same elapsed time by that planet’s sidereal orbital period. Planet sizes and distances in this view are compressed.',
+      );
+    if (i === 6)
+      explain(
+        'A different sense of time',
+        [
+          ['Seconds lived', fmt(s.seconds)],
+          ['Minutes lived', fmt(Math.floor(s.seconds / 60))],
+          ['Hours lived', fmt(Math.floor(s.seconds / 3600))],
+          ['Days lived', fmt(s.days)],
+          ['Full weeks', fmt(state.weeks)],
+          [
+            'One day as a share of life',
+            s.days ? ((100 * DAY) / (now - start)).toFixed(5) + '%' : 'Less than a day lived',
+          ],
+          ['At age 20, one year is', '5%'],
+          ['At age 50, one year is', '2%'],
+        ],
+        'These fractions are arithmetic. They cannot reveal how fast time actually feels to you.',
+      );
+    if (i === 7) {
+      api.show(
+        'The world in ' + b.year,
+        `<p>Compare your birth year with the latest annual estimates in these four World Bank series. Missing observations stay blank.</p>` +
+          w
+            .map(
+              (r) =>
+                `<h4>${link('https://data.worldbank.org/indicator/' + r.id, r.title)}</h4>${rows([
+                  [b.year, r.at],
+                  ['Latest · ' + r.last, r.now],
+                ])}`,
+            )
+            .join('') +
+          '<p>Annual global estimates can be revised. Life expectancy describes a population, not your personal future.</p>',
+      );
+    }
+    if (i === 8)
+      explain(
+        'The sky at birth',
+        [
+          ['Phase', f.label],
+          ['Moon illumination', f.lit.toFixed(2) + '%'],
+          ['Moon distance', fmt(Math.round(f.km)) + ' km'],
+          ['Sun distance', fmt(Math.round(f.sunKm)) + ' km'],
+          ['Moon constellation', f.moonSign],
+          ['Sun constellation', f.sunSign],
+          ['First new moon after birth', date(f.newMoon)],
+          ['First full moon after birth', date(f.full)],
+          ['Next solar eclipse after birth', date(f.solarEclipse)],
+          ['Next lunar eclipse after birth', date(f.lunarEclipse)],
+        ],
+        'Geocentric calculations at ' +
+          (p.time || 'assumed noon') +
+          ' in ' +
+          p.zone +
+          '. Phase names use eight equal sectors. Eclipse dates are global peak dates in your zone. Local visibility varies. The Moon view starts with a schematic orientation.',
+      );
+    if (i === 9)
+      api.show(
+        'Your life and spaceflight',
+        history
+          .map(
+            (e) =>
+              `<h4>${link(e.url, e.title)}</h4><p>${e.date} · ${e.diff === 0 ? 'Your birth date' : fmt(Math.abs(e.diff)) + ' calendar days ' + (e.diff > 0 ? 'after' : 'before') + ' your birth date'}</p>`,
+          )
+          .join('') +
+          '<p>Selected NASA milestones use their published calendar dates, without time-of-day adjustments.</p>',
+      );
+    if (i === 10)
+      explain(
+        'Upcoming milestones',
+        [['Birthday', date(a.next.epochMilliseconds)], ...birthdays(b, now).map(([n, ms]) => [n, date(ms)])],
+        'Elapsed-day milestones use complete 24-hour intervals. Your birthday follows the local calendar.',
+      );
+    if (i === 11) lab('timeline');
+    if (i === 12) {
+      const t = futureTime(now, p.zone),
+        v = summary(p, start, t);
+      explain(
+        'On ' + date(t),
+        [
+          ['Years old', age(b, t).span.years],
+          ['Elapsed days', fmt(v.days)],
+          ['Full weeks', fmt(Math.floor(v.days / 7))],
+          ['Seconds', fmt(v.seconds)],
+          ['Heartbeats at ' + p.bpm + ' bpm', '≈ ' + fmt(v.beats)],
+          ['Breaths at ' + p.rpm + '/min', '≈ ' + fmt(v.breaths)],
+          ['Estimated path around Sun', fmt(Math.round(api.path(t))) + ' km'],
+        ],
+        'This scenario uses your selected rates and a modeled Earth orbit. It cannot predict health or lifespan.',
+      );
+    }
+    if (i === 13) other();
+    if (i === 14) api.sources();
+  }
+  const smallActions = [
+    null,
+    () => lab('snapshot'),
+    () => api.card(1),
+    () => {
+      lab('biology');
+      id('pick').click();
+    },
+    () => api.card(3),
+    () => lab('space'),
+    () => go(10),
+    () => api.earth(),
+    showRise,
+    () =>
+      explain(
+        'The Webb telescope',
+        [
+          ['Launch date', '25 Dec 2021'],
+          ['Launch vehicle', 'Ariane 5'],
+          ['Launch location', 'French Guiana'],
+        ],
+        link('https://science.nasa.gov/mission/webb/launch/', 'NASA mission guide') +
+          ' · The rotating model is a stylized study.',
+      ),
+    () => go(11),
+    () => go(13),
+    () => go(11),
+    () => api.compare(),
+    () => id('save').click(),
+  ];
+  for (let i = 1; i <= 14; i++) {
+    pick('primary-' + i, () => details(i));
+    pick('minor-' + i, smallActions[i]);
+  }
+  id('pick-planet').onchange = (e) => {
+    state.planet = Number(e.target.value);
+    data();
+  };
+  pick('toggle-epoch', () => {
+    state.present = !state.present;
+    text('toggle-epoch', state.present ? 'Show at birth' : 'Show today');
+    data();
+  });
+  id('orbit-range').oninput = (e) => {
+    state.path = +e.target.value / 10000;
+    e.target.style.setProperty('--pct', state.path * 100 + '%');
+    data();
+  };
+  id('future-year').style.setProperty('--pct', '18.37%');
+  id('future-year').oninput = (e) => {
+    state.future = +e.target.value;
+    e.target.style.setProperty('--pct', ((state.future - 1) / 49) * 100 + '%');
+    data();
+  };
+  function lab(target) {
+    if (menu.open) menu.close();
+    entry = active;
+    document.body.classList.remove('reading');
+    api.seek(null);
+    requestAnimationFrame(() => id(target).scrollIntoView({ behavior: 'instant', block: 'start' }));
+  }
+  pick('to-story', () => {
+    api.seek(null);
+    document.body.classList.add('reading');
+    if (profileKey !== newKey()) resetFacts();
+    go(entry || 1, true);
+    entry = null;
+  });
+  for (const [k, name] of names.entries()) {
+    const i = k + 1;
+    const row = document.createElement('button');
+    row.innerHTML = '<span>' + pad(i) + '</span>' + name;
+    row.onclick = () => {
+      menu.close();
+      go(i);
+    };
+    id('all-chapters').append(row);
+    const dot = document.createElement('button');
+    dot.title = name;
+    dot.setAttribute('aria-label', name);
+    dot.onclick = () => go(i);
+    id('rail').append(dot);
+  }
+  function activate(i, force = false) {
+    if (!force && active === i) return;
+    active = i;
+    id('mast').classList.toggle('inside', !!i);
+    id('book-foot').hidden = !i;
+    id('edit-date').hidden = !i;
+    id('next-page').firstElementChild.textContent = i === 14 ? 'Restart' : 'Next';
+    for (const [j, el] of [...id('rail').children].entries())
+      el.setAttribute('aria-current', String(j + 1 === i));
+    for (const [j, el] of [...book.children].entries()) {
+      el.classList.toggle('in-view', i === j);
+      el.inert = i !== j;
+    }
+    if (i) data();
+    else art(0, state);
+  }
+  function go(i, instant = false) {
+    const target = book.children[i];
+    if (!target) return;
+    const top = target.offsetTop;
+    if (instant || paused || Math.abs(active - i) > 1) {
+      book.scrollTo({ top, behavior: 'instant' });
+      activate(i, true);
+    } else book.scrollTo({ top, behavior: 'smooth' });
+  }
+  function visible() {
+    const mid = book.scrollTop + book.clientHeight * 0.5;
+    let i = 0;
+    while (i < 14 && book.children[i + 1].offsetTop <= mid) i++;
+    activate(i);
+  }
+  let queued = false;
+  book.addEventListener(
+    'scroll',
+    () => {
+      if (!queued) {
+        queued = true;
+        requestAnimationFrame(() => {
+          queued = false;
+          visible();
+        });
+      }
+    },
+    { passive: true },
+  );
+  pick('back-cover', () => go(0));
+  pick('prev-page', () => go(active - 1));
+  pick('next-page', () => go((active + 1) % 15));
+  pick('chapters', () => menu.showModal());
+  pick('dismiss', () => menu.close());
+  pick('details-view', () => lab('snapshot'));
+  pick('new-profile', () => {
+    menu.close();
+    go(0, true);
+    id('dd').focus({ preventScroll: true });
+  });
+  pick('read-sample', () => go(1));
+  document.addEventListener('keydown', (e) => {
+    if (
+      !document.body.classList.contains('reading') ||
+      document.querySelector('dialog[open]') ||
+      e.target.closest('input,select,textarea,.visual,#clock-piece')
+    )
+      return;
+    const key = e.key;
+    if (key === 'ArrowDown' || key === 'PageDown' || key === 'ArrowRight') {
+      e.preventDefault();
+      go(Math.min(14, active + 1));
+    }
+    if (key === 'ArrowUp' || key === 'PageUp' || key === 'ArrowLeft') {
+      e.preventDefault();
+      go(Math.max(0, active - 1));
+    }
+    if (key === 'Home') {
+      e.preventDefault();
+      go(0);
+    }
+    if (key === 'End') {
+      e.preventDefault();
+      go(14);
+    }
+  });
+  const fields = ['dd', 'mm', 'yyyy'];
+  const entered = () => part('yyyy') + '-' + part('mm').padStart(2, '0') + '-' + part('dd').padStart(2, '0');
+  fields.forEach((k, i) => {
+    id(k).oninput = (e) => {
+      const el = e.target;
+      el.value = el.value.replace(/\D/g, '');
+      text('begin-error', '');
+      if (el.value.length === 2 && i < 2) {
+        id(fields[i + 1]).focus({ preventScroll: true });
+        id(fields[i + 1]).select();
+      }
+    };
+    id(k).onkeydown = (e) => {
+      if (e.key === 'Backspace' && !e.target.value && i > 0) {
+        e.preventDefault();
+        id(fields[i - 1]).focus({ preventScroll: true });
+        id(fields[i - 1]).select();
+      }
+    };
+    id(k).onpaste = (e) => {
+      let nums = e.clipboardData
+        .getData('text')
+        .trim()
+        .split(/[./ -]/);
+      if (nums.length === 3) {
+        e.preventDefault();
+        if (nums[0].length === 4) nums = nums.reverse();
+        fields.forEach(
+          (q, j) => (id(q).value = nums[j].replace(/\D/g, '').padStart(2, '0').slice(0, id(q).maxLength)),
+        );
+      }
+    };
+  });
+  pick('precise', () => {
+    api.birthForm();
+    if (part('yyyy').length === 4) id('date').value = entered();
+    id('date').dispatchEvent(new Event('input'));
+  });
+  pick('edit-date', () => api.birthForm());
+  id('begin-form').onsubmit = (e) => {
+    e.preventDefault();
+    try {
+      if (!part('dd') || !part('mm') || part('yyyy').length !== 4)
+        throw Error('Enter day, month and a four-digit year.');
+      const t = entered();
+      if (base.demo || t !== base.p.date) {
+        const p = {
+          ...base.p,
+          date: t,
+          zone: base.demo ? api.local : base.p.zone,
+          time: '',
+          late: false,
+          demo: false,
+        };
+        parseBirth(p);
+        api.use(p);
+      }
+      text('begin-error', '');
+      resetFacts();
+      document.activeElement?.blur();
+      go(1);
+    } catch (e) {
+      text('begin-error', e instanceof RangeError ? 'Check the date, month and year.' : e.message);
+    }
+  };
+  function changed() {
+    if (!document.body.classList.contains('reading')) return;
+    resetFacts();
+    go(active || 1, true);
+  }
+  activate(0, true);
+  setInterval(() => {
+    if (document.hidden || !document.body.classList.contains('reading')) return;
+    if (profileKey !== newKey()) resetFacts();
+    if (active) data();
+  }, 1000);
+  setInterval(() => {
+    if (active === 2 && !paused && !document.hidden && document.body.classList.contains('reading'))
+      id('curve-2').refresh?.(Math.floor((Date.now() - state.start) / 100) % 120);
+  }, 100);
+  return { changed };
+}
