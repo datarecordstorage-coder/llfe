@@ -26,13 +26,29 @@ try {
     window.frames = [];
     window.stalls = [];
     window.raf = [];
+    // The neighboring preview and the active scene can share a render tick.
+    // Only one frame can be presented per refresh interval.
+    let lastTick = -1;
+    const submit = () => {
+      if (lastTick === raf.length) return;
+      lastTick = raf.length;
+      frames.push(performance.now());
+    };
     const record = (t) => {
       raf.push(t);
       requestAnimationFrame(record);
     };
     requestAnimationFrame(record);
+    if (window.ImageBitmapRenderingContext) {
+      const proto = ImageBitmapRenderingContext.prototype,
+        transfer = proto.transferFromImageBitmap;
+      proto.transferFromImageBitmap = function (...args) {
+        if (this.canvas.closest('#clock-piece')) submit();
+        return transfer.apply(this, args);
+      };
+    }
     gl.clear = function (...args) {
-      if (this.canvas.closest('.in-view,#viewer[open]')) frames.push(performance.now());
+      if (this.canvas.closest('.in-view,#viewer[open]')) submit();
       return clear.apply(this, args);
     };
     new PerformanceObserver((list) => {
@@ -43,7 +59,7 @@ try {
   await page.waitForSelector('#clock-piece:not(.still-clock) canvas');
   await page.waitForTimeout(1350);
   const gpu = await page.evaluate(() => {
-    const gl = document.querySelector('#clock-piece canvas').getContext('webgl2');
+    const gl = document.createElement('canvas').getContext('webgl2');
     const driver = gl.getExtension('WEBGL_debug_renderer_info');
     return driver ? gl.getParameter(driver.UNMASKED_RENDERER_WEBGL) : 'WebGL 2';
   });

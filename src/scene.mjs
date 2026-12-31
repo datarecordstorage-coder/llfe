@@ -184,9 +184,12 @@ void main(){
  vec3 ground=mix(albedo*vec3(.76,.92,.96),albedo*vec3(.47,.82,.82)+vec3(.008,.089,.195),ocean);
  float c=texture2D(vapor,vUv).r;
  float cloud=smoothstep(.025,.87,c);
- vec3 diffuse=mix(ground,vec3(.95,.975,1.),cloud*.99);
+ float shade=texture2D(vapor,vUv+vec2(.0016,.0012)).r;
+ ground*=1.-.33*shade*(1.-cloud);
+ vec3 diffuse=mix(ground,vec3(.97,.984,1.),cloud*.99);
  vec3 dayCol=(diffuse*(.36+.72*sqrt(max(.0,light)))+vec3(.012,.047,.094))*day;
- float spec=pow(max(0.,dot(reflect(-sun,n),vec3(0.,0.,1.))),14.);
+ float shine=max(0.,dot(reflect(-sun,n),vec3(0.,0.,1.)));
+ float spec=.42*pow(shine,19.)+.62*pow(shine,126.);
  dayCol+=vec3(.46,.67,.89)*spec*ocean*day*(1.-cloud);
  vec3 nightTex=texture2D(lights,vUv).rgb;
  float urban=pow(max(0.,nightTex.r-nightTex.b*.52-.035),.77);

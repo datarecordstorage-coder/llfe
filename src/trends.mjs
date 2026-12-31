@@ -65,7 +65,7 @@ export function trend(id, state) {
   );
   return {
     points,
-    index: 0,
+    index: state.lunarIndex || 0,
     color: '#525bb1',
     name: 'Moon phase · first 30 days',
     dates: points.map((_, i) => start + (i * DAY) / 2),
@@ -129,8 +129,9 @@ export function renderTrend(element, id, state, onValue) {
       element.querySelector('output').textContent = spec.label(j);
       element.setAttribute('aria-valuenow', j);
       element.setAttribute('aria-valuetext', spec.label(j));
-      onValue?.(spec, j);
       element.index = j;
+      if (id === 8) spec.index = j;
+      onValue?.(spec, j);
     };
     const move = (e) => {
       const box = element.getBoundingClientRect();
@@ -142,6 +143,7 @@ export function renderTrend(element, id, state, onValue) {
     };
     element.onpointermove = move;
     element.onpointerdown = (e) => {
+      element.setPointerCapture?.(e.pointerId);
       element.focus({ preventScroll: true });
       move(e);
     };

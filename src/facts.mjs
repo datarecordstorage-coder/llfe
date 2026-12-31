@@ -1,3 +1,4 @@
+import { missions } from './almanac.mjs';
 import { Temporal } from '@js-temporal/polyfill';
 import {
   Illumination,
@@ -30,6 +31,7 @@ export const names = [
   'Sources',
 ];
 export const histories = [
+  ...missions,
   [
     '1969-07-20',
     'Apollo 11 landed on the Moon',
@@ -43,8 +45,8 @@ export const histories = [
   ],
   ['2021-02-18', 'Perseverance landed on Mars', 'https://science.nasa.gov/mission/mars-2020-perseverance/'],
   ['2021-12-25', 'The James Webb Space Telescope launched', 'https://science.nasa.gov/mission/webb/launch/'],
-];
-export function sky(ms) {
+].sort((a, b) => a[0].localeCompare(b[0]));
+export function lunarSample(ms) {
   const t = new Date(ms),
     m = moon(ms);
   const label = [
@@ -57,16 +59,17 @@ export function sky(ms) {
     'Last quarter',
     'Waning crescent',
   ][Math.round(m.phase / 45) % 8];
+  const illuminated = Illumination('Moon', t);
+  return { ...m, label, lit: illuminated.phase_fraction * 100, angle: illuminated.phase_angle, ms };
+}
+export function sky(ms) {
+  const t = new Date(ms);
   const constellation = (body) => {
     const v = EquatorFromVector(GeoVector(body, t, true));
     return Constellation(v.ra, v.dec).name;
   };
-  const illuminated = Illumination('Moon', t);
   return {
-    ...m,
-    label,
-    lit: illuminated.phase_fraction * 100,
-    angle: illuminated.phase_angle,
+    ...lunarSample(ms),
     full: SearchMoonPhase(180, t, 32).date.valueOf(),
     newMoon: SearchMoonPhase(0, t, 32).date.valueOf(),
     solarEclipse: +SearchGlobalSolarEclipse(t).peak.date,

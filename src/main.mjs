@@ -20,9 +20,33 @@ import { helix, orrery } from './models.mjs';
 import snapshot from '../data/usgs.json';
 
 if (location.hash === '#classic' || new URLSearchParams(location.search).has('d')) classic();
-else dashboard();
-function dashboard() {
+else {
+  // Never let a native GET form submit personal details while the bundle starts.
+  id('begin-form').addEventListener('submit', (e) => e.preventDefault());
+  dashboard();
+}
+const yieldTask = () => globalThis.scheduler?.yield?.() ?? new Promise((resolve) => setTimeout(resolve, 0));
+async function dashboard() {
+  await new Promise((resolve) => setTimeout(resolve, 0));
   const store = 'lifeEngine.v2';
+  const resumeKey = store + '.tab:' + location.pathname;
+  let restored;
+  // Only resume the same tab on reload. Neither the name nor the URL contains profile data.
+  try {
+    if (performance.getEntriesByType('navigation')[0]?.type === 'reload')
+      restored = JSON.parse(sessionStorage.getItem(resumeKey));
+    else sessionStorage.removeItem(resumeKey);
+  } catch {}
+  function checkpoint(options) {
+    try {
+      if (!options) sessionStorage.removeItem(resumeKey);
+      else
+        sessionStorage.setItem(
+          resumeKey,
+          JSON.stringify({ options, profile: isDemo() || saved ? null : profile }),
+        );
+    } catch {}
+  }
   const fmt = (n) => n.toLocaleString('en-US');
   const pad = (n) => String(n).padStart(2, '0');
   const local = (Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC').replace(
@@ -59,7 +83,7 @@ function dashboard() {
     )
     .join('');
   hydrate();
-
+  await yieldTask();
   stars();
   const earth = globe(notify, icon);
   let profile,
@@ -98,7 +122,7 @@ function dashboard() {
       .replaceWith(icon(isDemo() ? 'CirclePlay' : 'ArrowDown'));
   }
   try {
-    const p = JSON.parse(localStorage.getItem(store));
+    const p = restored?.profile || JSON.parse(localStorage.getItem(store));
     if (
       ![p?.bpm, p?.rpm, p?.sleep].every(Number.isFinite) ||
       p.bpm < 1 ||
@@ -111,11 +135,12 @@ function dashboard() {
     )
       throw Error();
     setup(p);
-    saved = true;
+    saved = !restored?.profile;
   } catch {
     setup(sample);
   }
 
+  await yieldTask();
   function tick() {
     clock = now();
     earth.date(clock);
@@ -464,7 +489,7 @@ function dashboard() {
       `<form id="profile">
     ${fields()}
     <label class="check"><input id="remember" type="checkbox" ${saved ? 'checked' : ''}> Remember on this device</label>
-    <p class="small">Your details stay in this browser. No account required.</p>
+    <p class="small">This tab keeps your place on refresh. Remember on this device saves your profile for later visits. Clear it from Chapters.</p>
     <div class="error" role="alert" id="err"></div>
     <button class="primary" type="submit">Show my life <i data-i="ArrowRight"></i></button>
     </form>`,
@@ -550,6 +575,7 @@ function dashboard() {
       remember();
       clearSteps();
       setup(sample);
+      checkpoint(null);
       try {
         for (const key of ['lifeEnginePrefs', 'lifeEngineAudioOn', 'lifeEngineVol', 'lifeEngineTheme'])
           localStorage.removeItem(key);
@@ -559,6 +585,7 @@ function dashboard() {
       text('week-label', 'Select a week to see its dates.');
       modal.close();
       seek(null);
+      story.clear();
       notify('Sample profile restored.');
     });
   }
@@ -579,7 +606,10 @@ function dashboard() {
   <p>${engine} supplies heliocentric vectors in the J2000 ecliptic frame, lunar distances and orbital speeds. Earth's distance traveled integrates its speed relative to the Sun at daily midpoints. The result approximates path length, not displacement.</p>
   <p>Age on each planet divides elapsed days by the ${link('https://ssd.jpl.nasa.gov/planets/phys_par.html', 'JPL sidereal period')}. One Julian year equals 365.25 days and one AU equals 149,597,870.7 km. ${link('https://ssd.jpl.nasa.gov/astro_par.html', 'JPL units')}</p>
   <p>Planet markers are enlarged. Orbital tracks sample a period near the selected date. Select true distances for a linear scale. The overview uses artistic lighting, accelerated rotation and decorative paths. The sun button switches to the modeled Sun direction at the time selected on the slider. It uses apparent solar coordinates and Greenwich sidereal time. Its Moon placement, scale and clouds are illustrative.</p>
+  <h4>3D artwork and observations</h4>
+  <p>Planetary surfaces and the Sun use maps by ${link('https://www.solarsystemscope.com/textures/', 'Solar System Scope')} under ${link('https://creativecommons.org/licenses/by/4.0/', 'CC BY 4.0')}. We applied them to rotating spheres with simulated light. The close-ups illustrate the planets, with exaggerated size and motion. Lunar shading uses ${link('https://svs.gsfc.nasa.gov/4720/', 'NASA’s CGI Moon Kit')} color and elevation maps.</p>
   <h4>Birth sky and world history</h4>
+  <p>Monthly global temperature anomalies come from ${link('https://data.giss.nasa.gov/gistemp/', 'NASA GISTEMP v4')}. Fireball reports use ${link('https://ssd-api.jpl.nasa.gov/doc/fireball.html', 'NASA/JPL CNEOS')} times of peak brightness and estimated impact energies. The record is incomplete.</p>
   <p>Moonlight and rise or set times come from ${engine}. Rise and set estimates use the chosen location at sea level in the selected time zone. Mountains, buildings and weather can shift what you see.</p>
   <p>World comparisons use annual ${link('https://data.worldbank.org/indicator/SP.POP.TOTL', 'World Bank indicators')}. Select Compare the world to see the individual series and years. NASA event dates are listed in History.</p>
   <p>The chapter graphs plot cumulative beats at the selected constant rate over a repeating 12-second interval, modeled Earth speed during one orbit, annual population and the Moon’s illuminated fraction in the first 30 days. The red cells, DNA, neuron, clock and tree are illustrations.</p>
@@ -587,7 +617,7 @@ function dashboard() {
   <p>${link('https://science.nasa.gov/earth/earth-observatory/the-blue-marble-true-color-global-imagery-at-1km-resolution/', 'Blue Marble')} by Reto Stöckli and Robert Simmon, NASA GSFC. ${link('https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps/', 'Black Marble 2016')} by NASA Earth Observatory. ${link('https://svs.gsfc.nasa.gov/4720/', 'Lunar map')} by NASA GSFC, Arizona State University and MIT. These are historical maps.</p>
   <h4>Earth Now · Observations</h4>
   <p>Earth Now requests the public ${link('https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php', 'USGS earthquake feed')} when opened or refreshed. Catalog entries can be revised. If offline, a dated snapshot appears. Events are independent of your birth date and the time slider.</p>
-  <h4>Privacy</h4><p>Personal inputs stay in this browser. Saving is optional in this view. Earth Now sends a request for the same public feed for everyone. No personal fields are attached. Classic mode has separate settings and stores its form locally.</p>`,
+  <h4>Privacy</h4><p>Your main profile and chapter stay in this tab’s session storage for reloads. Choose Remember to keep your profile for later visits. Use Chapters → Clear my data to remove it. Earth Now sends a request for the same public feed for everyone. No personal fields are attached. Classic mode has separate settings and stores its form locally.</p>`,
     );
   }
   function card(i) {
@@ -777,6 +807,7 @@ function dashboard() {
       );
     });
   });
+  await yieldTask();
   const story = journal({
     read: () => ({ p: profile, b: birth, start, demo: isDemo() }),
     path: (ms) => travel(ms),
@@ -788,6 +819,9 @@ function dashboard() {
     card,
     earth: openEvents,
     birthForm,
+    reset,
+    checkpoint,
+    resume: restored?.options,
     seek,
     sources,
     use(p) {

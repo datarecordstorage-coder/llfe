@@ -12,7 +12,8 @@
     "test:reader": "node tests/reader.mjs",
     "test:animation": "node tests/animation.mjs",
     "test:motion": "node tests/motion.mjs",
-    "test:all": "npm test && npm run build && npm run test:reader && npm run test:animation && npm run test:ui",
+    "test:resume": "node tests/resume.mjs",
+    "test:all": "npm test && npm run build && npm run test:reader && npm run test:resume && npm run test:animation && npm run test:ui",
     "posters": "npm run standalone && node art/plates.mjs && npm run build && npm run standalone"
   },
   "keywords": [],

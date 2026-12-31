@@ -170,6 +170,7 @@ try {
   console.log('Classic view passed.');
   const basic = await pageFor(900, 800, { reducedMotion: 'reduce' });
   await basic.addInitScript(() => {
+    window.Worker = undefined;
     const get = HTMLCanvasElement.prototype.getContext;
     HTMLCanvasElement.prototype.getContext = function (t, ...args) {
       return t === 'webgl2' ? null : get.call(this, t, ...args);

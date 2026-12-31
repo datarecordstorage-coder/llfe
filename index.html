@@ -1903,9 +1903,11 @@ body:has(dialog[open]) #book {
     inset 0 1px #ffffff29;
   transition: 0.2s;
 }
-#reader #begin-form button:hover {
-  background: #1b4879;
-  transform: translateY(-1px);
+@media (hover: hover) and (pointer: fine) {
+  #reader #begin-form button:hover {
+    background: #1b4879;
+    transform: translateY(-1px);
+  }
 }
 #precise {
   font-size: 13px;
@@ -3198,6 +3200,470 @@ main h1 {
 body.reading:has(#viewer[open]) #mast {
   visibility: hidden;
 }
+
+/* Chapter-specific layouts */
+#tab-tools {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin: 2px 0 16px;
+  font-size: 12px;
+  color: #415570;
+}
+#tab-tools button {
+  font-size: 12px;
+  color: #923e21;
+  min-width: max-content;
+}
+.birth-week {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 18px 0 4px;
+  max-width: 430px;
+  gap: 4px;
+}
+.birth-week span {
+  display: grid;
+  justify-items: center;
+  align-items: center;
+  gap: 3px;
+  width: 13%;
+  padding: 8px 0;
+  font-size: 12px;
+  font-weight: 550;
+  color: #486787;
+  border-top: 1px solid #10355c33;
+}
+.birth-week b {
+  font: 700 19px var(--folio);
+  color: #153351;
+}
+.birth-week [aria-current='date'] {
+  background: #113558;
+  color: #ddeeff;
+  border-color: transparent;
+  border-radius: 15px;
+  box-shadow: 0 4px 10px #17345a1a;
+}
+.birth-week [aria-current='date'] b {
+  color: #fff;
+}
+.flight {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  margin: 22px 0 6px;
+}
+.flight label {
+  flex: 1;
+  display: grid;
+  gap: 6px;
+  text-align: center;
+  min-width: 0;
+}
+.flight input {
+  width: 100%;
+  accent-color: #985613;
+}
+.flight button:disabled {
+  opacity: 0.35;
+}
+#flight-date {
+  font: 700 21px/1.25 var(--folio);
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  color: #814211;
+}
+#story-9 .sentence {
+  min-height: 3.1em;
+}
+#story-9 .celestial-ring {
+  border-style: dashed;
+}
+#story-8 .copy {
+  position: relative;
+}
+#lunar-return:not([hidden]) {
+  position: absolute;
+  right: 0;
+  top: -4px;
+  display: flex;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: #31589c;
+  padding: 4px;
+  border-bottom: 1px solid #31589c66;
+}
+#story-8 .sentence {
+  min-height: 3em;
+}
+#story-1 .copy h2 {
+  font-size: clamp(38px, min(5.25vw, 7.9vh), 90px);
+  line-height: 0.98;
+}
+#story-1 .celestial-ring {
+  border-color: #628bb45c;
+}
+#story-4 .celestial-ring,
+#story-5 .celestial-ring,
+#story-9 .celestial-ring::before,
+#story-9 .celestial-ring::after {
+  display: none;
+}
+#story-8 {
+  background:
+    radial-gradient(ellipse at 23% 45%, #c9d9f6, transparent 54%), linear-gradient(130deg, #f5f9ff, #fffefb);
+}
+#story-9 {
+  background: radial-gradient(ellipse at 75% 51%, #ffedcc, transparent 60%), #fffcf7;
+}
+#story-11 {
+  background: radial-gradient(ellipse at 72% 52%, #cdf0e7, transparent 53%), #f9fffd;
+}
+.figure-note,
+.chart-open,
+.circle,
+.ink-btn,
+#next-page,
+.links button,
+.birth-week span {
+  transition:
+    background-color 0.2s,
+    color 0.2s,
+    box-shadow 0.2s,
+    scale 0.18s ease;
+}
+.chart-open:active,
+.circle:active,
+.ink-btn:active,
+.figure-note:active,
+#next-page:active,
+.links button:active {
+  scale: 0.96;
+}
+.sentence,
+.fact strong,
+.series-chart output {
+  font-variant-numeric: tabular-nums;
+}
+@media (min-width: 1100px) and (min-height: 720px) {
+  #story-1 .leaf {
+    grid-template-columns: 45% 55%;
+    gap: 0;
+    padding-right: 4vw;
+  }
+  #story-1 .visual {
+    height: 73vh;
+  }
+  #story-5 .leaf {
+    grid-template-columns: 38% 60%;
+    gap: 2%;
+    padding-right: 4.5%;
+  }
+  #story-5 .visual {
+    height: 72vh;
+  }
+  #story-8 .leaf {
+    grid-template-columns: 54% 44%;
+    gap: 2%;
+    padding-left: 4vw;
+  }
+  #story-8 .visual {
+    height: 72vh;
+  }
+  #story-9 .leaf {
+    grid-template-columns: 45% 52%;
+    gap: 3%;
+  }
+  #story-9 .copy h2 em {
+    display: inline;
+  }
+  #story-10 .leaf {
+    grid-template-columns: 44% 54%;
+    gap: 2%;
+  }
+  #story-10 .pair {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+  #story-10 .pair .fact {
+    border: 0;
+    padding: 0;
+    margin: 0;
+  }
+  #story-10 .pair .fact:first-child strong {
+    font: 700 clamp(26px, 3vw, 54px)/1.1 var(--folio);
+    letter-spacing: -0.035em;
+    color: #955623;
+  }
+}
+@media (max-width: 840px), (max-aspect-ratio: 4/5) {
+  #story-1 .copy h2 {
+    font-size: clamp(31px, 8.5vw, 51px);
+  }
+  #story-1 .copy h2 em,
+  #story-9 .copy h2 em {
+    display: inline;
+  }
+  .birth-week {
+    margin-top: 10px;
+  }
+  .birth-week span {
+    font-size: 11px;
+    padding: 5px 0;
+    gap: 2px;
+  }
+  .birth-week b {
+    font-size: 16px;
+  }
+  #story-1 .pair,
+  #story-9 .pair {
+    margin: 13px 0;
+  }
+  #story-1 .visual,
+  #story-9 .visual {
+    height: clamp(132px, 28svh, 350px);
+  }
+  .flight {
+    margin-top: 12px;
+  }
+  #story-8 .sentence {
+    min-height: initial;
+  }
+  #reader .series-chart .plot-title {
+    font-size: 12.5px;
+  }
+  #reader .series-chart small {
+    font-size: 12px;
+  }
+  #reader .series-chart .plot-track {
+    height: clamp(36px, 6.1svh, 64px);
+  }
+  #reader .series-chart .plot-title output {
+    font-size: 13px;
+  }
+  #reader .series-chart .plot-title span {
+    font-weight: 650;
+  }
+  .chart-wrap {
+    padding-right: 41px;
+  }
+  .chart-open {
+    width: 34px;
+    height: 34px;
+  }
+  .chart-open::before,
+  .figure-note::before {
+    content: '';
+    position: absolute;
+    inset: -5px 0 -5px -5px;
+  }
+  .figure-note {
+    font-size: 11.5px;
+  }
+  .links button.minor {
+    font-size: 13px;
+  }
+  .fact span {
+    font-size: 12px;
+  }
+  #mast.inside #edit-date {
+    font-size: 12px;
+    top: 55px;
+  }
+  #reader .copy h2 {
+    letter-spacing: -0.04em;
+  }
+  #reader .sentence {
+    font-size: clamp(15px, 3.9vw, 18px);
+    line-height: 1.4;
+  }
+  .leaf:has(.series-chart) .pair {
+    margin: 11px 0;
+  }
+  .visual {
+    min-height: 104px;
+  }
+  #reader .series-chart {
+    margin: 11px 0;
+  }
+}
+@media (max-height: 740px) and (max-width: 840px) {
+  #book .spread .leaf {
+    padding-top: 78px;
+    padding-bottom: 73px;
+    gap: 16px;
+  }
+  #reader .series-chart .plot-track {
+    height: 34px;
+  }
+  #story-1 .visual,
+  #story-9 .visual,
+  .leaf:has(.series-chart) .visual {
+    height: clamp(116px, 21.5svh, 158px);
+  }
+  #reader .copy .pair {
+    margin: 9px 0;
+  }
+  #reader .sentence {
+    font-size: 14.5px;
+  }
+  .birth-week {
+    margin-top: 8px;
+  }
+  .birth-week span {
+    padding: 3px 0;
+  }
+}
+@media (max-width: 370px) {
+  #reader .series-chart .plot-title,
+  #reader .series-chart .plot-title output {
+    font-size: 11.5px;
+  }
+  #reader .series-chart small {
+    font-size: 11px;
+  }
+  #reader .copy .links button {
+    font-size: 12px;
+  }
+  .links {
+    gap: 9px;
+  }
+  #lunar-return:not([hidden]) {
+    font-size: 11px;
+  }
+  .fact span {
+    font-size: 11px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #reader * {
+    transition: none !important;
+  }
+}
+
+#viewer.inspecting #planet-tag {
+  display: none;
+}
+#viewer.inspecting {
+  background: radial-gradient(ellipse at 50% 48%, #b5cde2, #f2f6fb 58%, #fff 84%);
+}
+#planet-browser:not([hidden]) {
+  position: absolute;
+  inset: 50% 4% auto;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+#planet-browser button {
+  pointer-events: auto;
+}
+#body-view {
+  position: absolute;
+  left: 50%;
+  top: calc(50% - 50dvh + 34px);
+  transform: translateX(-50%);
+  border: 1px solid #19344a25;
+  background: #ffffffb0;
+  color: #113558;
+  font: 700 14px var(--folio);
+  padding: 10px 20px;
+  border-radius: 32px;
+}
+#inspect {
+  color: #184c86;
+  white-space: nowrap;
+}
+#viewer.inspecting #viewer-stage::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse, transparent 55%, #768cac12);
+}
+#viewer.inspecting .visual:before {
+  bottom: 5%;
+  height: 6%;
+  opacity: 0.8;
+}
+@media (max-width: 840px) {
+  #planet-browser:not([hidden]) {
+    top: calc(94px + env(safe-area-inset-top));
+    justify-content: center;
+    gap: 8px;
+  }
+  #planet-browser .circle {
+    width: 36px;
+    height: 36px;
+  }
+  #body-view {
+    position: static;
+    transform: none;
+  }
+  #story-5 .chooser {
+    gap: 12px;
+    justify-content: flex-start;
+    font-size: 13px;
+  }
+  #story-5 .chooser select {
+    max-width: 38%;
+    padding: 8px;
+  }
+  #viewer #viewer-hint {
+    font-size: 11px;
+  }
+}
+@media (max-height: 530px) and (orientation: landscape) {
+  #planet-browser:not([hidden]) {
+    top: 50%;
+    justify-content: space-between;
+  }
+  #body-view {
+    position: absolute;
+    top: -40vh;
+    left: auto;
+    right: 62px;
+  }
+}
+
+@media (max-width: 370px) and (max-height: 680px) {
+  #book .spread .leaf {
+    gap: 14px;
+    padding-bottom: 68px;
+  }
+  #reader .series-chart {
+    margin: 8px 0;
+  }
+  .leaf:has(.series-chart) .visual {
+    height: 125px;
+  }
+  .copy .fact strong {
+    letter-spacing: -0.03em;
+  }
+  .figure-note {
+    font-size: 11px;
+  }
+}
+@media (min-width: 841px) and (max-height: 760px) {
+  #story-1 .pair,
+  #story-9 .pair {
+    margin: 16px 0;
+  }
+  #story-1 .copy h2,
+  #story-9 .copy h2 {
+    margin: 12px 0 16px;
+  }
+  #story-9 .copy h2 em {
+    display: inline;
+  }
+}
 #clock-piece.still-clock{--poster:url(./data/posters/0.webp)}
 #exhibit-1.no-gl{--plate:url(./data/posters/1.webp)}
 #exhibit-2.no-gl{--plate:url(./data/posters/2.webp)}
@@ -3248,7 +3714,7 @@ body.reading:has(#viewer[open]) #mast {
       </div>
       <div id="beginning">
         <p>Your story began on</p>
-        <form id="begin-form" novalidate>
+        <form id="begin-form" novalidate onsubmit="return false">
           <div class="date-box">
             <input id="dd" name="day" aria-label="Birth day" placeholder="DD" maxlength="2" type="text" inputmode="numeric" autocomplete="bday-day" required><span>/</span>
             <input id="mm" name="month" aria-label="Birth month" placeholder="MM" maxlength="2" type="text" inputmode="numeric" autocomplete="bday-month" required><span>/</span>
@@ -3273,6 +3739,7 @@ body.reading:has(#viewer[open]) #mast {
 <dialog id="viewer" aria-labelledby="viewer-name">
   <div class="between"><div><h2 id="viewer-name"></h2><p id="viewer-hint"></p></div><button type="button" class="circle" id="viewer-close" autofocus aria-label="Close 3D view"><i data-i="X"></i></button></div>
   <div id="viewer-stage"></div>
+  <div id="planet-browser" hidden><button class="circle" id="body-previous" aria-label="Previous planet"><i data-i="ArrowLeft"></i></button><button id="body-view">Close-up</button><button class="circle" id="body-next" aria-label="Next planet"><i data-i="ArrowRight"></i></button></div>
   <div id="viewer-facts"></div>
   <div id="viewer-actions">
     <button type="button" class="circle" id="viewer-out" aria-label="Zoom out"><i data-i="Minus"></i></button>
@@ -3285,6 +3752,7 @@ body.reading:has(#viewer[open]) #mast {
   <div class="between"><h2>Chapters</h2><button class="circle" id="dismiss" aria-label="Close chapters"><i data-i="X"></i></button></div>
   <p id="index-note"></p>
   <div id="all-chapters"></div>
+  <div id="tab-tools"><span>Resume on refresh in this tab</span><button id="forget-tab">Clear my data</button></div>
   <div class="between"><button id="details-view">Full dashboard <i data-i="ArrowUpRight"></i></button><button id="new-profile">Change birth date</button></div>
 </dialog>
 
@@ -3419,5 +3887,5 @@ body.reading:has(#viewer[open]) #mast {
     if (location.hash==='#classic'||new URLSearchParams(location.search).has('d')) {
       document.write('<script src="./assets/classic.js"><\/script>');
     }
-    </script><script src="./assets/life.js?v=6f775c87016f"></script>
+    </script><script src="./assets/life.js?v=83b5f8d73232"></script>
 </body></html>

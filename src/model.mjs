@@ -14,6 +14,8 @@ import {
 export const DAY = 86400000;
 export const AU = 149597870.7;
 export const sample = { date: '2000-01-01', time: '00:00', zone: 'UTC', bpm: 72, rpm: 15, sleep: 7.5 };
+// Mean radii in km from JPL Solar System Dynamics, Planetary Physical Parameters.
+const radii = [2439.4, 6051.8, 6371.0084, 3389.5, 69911, 58232, 25362, 24622];
 export const planets = [
   // Sidereal periods in Julian years, NASA/JPL Planetary Physical Parameters.
   ['Mercury', 0.2408467, '#cbc1b1', 0.387],
@@ -24,7 +26,7 @@ export const planets = [
   ['Saturn', 29.447498, '#ffd384', 9.54],
   ['Uranus', 84.016846, '#95e8e2', 19.2],
   ['Neptune', 164.79132, '#7399ff', 30.1],
-].map(([name, years, color, axis]) => ({ name, period: years * 365.25, color, axis }));
+].map(([name, years, color, axis], i) => ({ name, period: years * 365.25, color, axis, radius: radii[i] }));
 
 export function parseBirth(p, now = Date.now()) {
   if (!/^\d{4}-\d\d-\d\d$/.test(p.date) || p.date < '1900-01-01')

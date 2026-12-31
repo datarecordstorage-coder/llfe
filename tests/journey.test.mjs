@@ -100,3 +100,32 @@ test('A city uses its own civil date and zone including DST changes', () => {
   assert.equal(local(ny[0]).toPlainDate().toString(), date.toString());
   assert.equal(local(ny[0]).offset, '-04:00');
 });
+test('The lunar chart follows both light and distance without changing birth facts', async () => {
+  const { lunarSample } = await import('../src/facts.mjs');
+  const start = Date.parse('2000-02-29T06:30Z'),
+    chart = trend(8, { start, lunarIndex: 30 });
+  assert.equal(chart.index, 30);
+  for (const i of [0, 1, 30, 59, 60]) {
+    const result = lunarSample(chart.dates[i]);
+    assert.equal(result.lit, chart.points[i]);
+    assert.ok(result.km > 350000 && result.km < 410000);
+    assert.ok(Math.abs(result.lit - (1 + Math.cos((result.angle * Math.PI) / 180)) * 50) < 1e-6);
+  }
+});
+test('Climate, history and fireball lookups handle missing dates and the nearest actual observation', async () => {
+  const { climate, nearestEvent, nearestMilestone } = await import('../src/almanac.mjs');
+  const { histories } = await import('../src/facts.mjs');
+  assert.equal(climate(2000, 2), 0.56);
+  assert.equal(climate(1900, 13), null);
+  assert.equal(nearestEvent(Date.UTC(1980, 0, 1)), null);
+  const first = Date.parse('1988-04-15T03:03:10Z');
+  assert.deepEqual(nearestEvent(first + 60000), { time: first, energy: 14 });
+  assert.equal(nearestMilestone([{ diff: -17 }, { diff: 0 }, { diff: 9 }]), 1);
+  assert.ok(histories.length >= 33);
+  assert.ok(
+    histories.every(
+      ([d, , url], i) =>
+        !Number.isNaN(Date.parse(d)) && url.startsWith('https://') && (!i || d > histories[i - 1][0]),
+    ),
+  );
+});

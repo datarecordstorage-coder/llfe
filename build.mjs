@@ -29,6 +29,17 @@ const css =
 const legacy = read('src/classic.html').replace('__CLASSIC_THREE__', () =>
   read(lib('three-legacy') + 'build/three.min.js'),
 );
+const clock = (
+  await build({
+    entryPoints: ['src/clock-worker.mjs'],
+    bundle: true,
+    write: false,
+    minify: true,
+    target: 'es2022',
+    legalComments: 'none',
+  })
+).outputFiles[0].text;
+const clockId = createHash('sha256').update(clock).digest('hex').slice(0, 12);
 const { outputFiles } = await build({
   entryPoints: ['src/main.mjs'],
   minify: true,
@@ -50,7 +61,11 @@ const { outputFiles } = await build({
           },
         },
       ],
-  define: { CLASSIC: portable ? JSON.stringify(legacy) : 'window.__classic' },
+  define: {
+    CLOCK_CODE: portable ? JSON.stringify(clock) : 'null',
+    CLOCK_URL: JSON.stringify('./assets/clock.js?v=' + clockId),
+    CLASSIC: portable ? JSON.stringify(legacy) : 'window.__classic',
+  },
 });
 const script = outputFiles[0].text;
 let page = read('src/page.html')
@@ -65,6 +80,7 @@ if (portable) {
   mkdirSync('assets', { recursive: true });
   copyFileSync(fontPath, 'assets/inter.woff2');
   writeFileSync('assets/life.js', script);
+  writeFileSync('assets/clock.js', clock);
   writeFileSync('assets/classic.js', 'window.__classic=' + JSON.stringify(legacy));
   writeFileSync('assets/NOTICE.txt', credits);
   page = page.replace(

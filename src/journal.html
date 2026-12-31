@@ -32,7 +32,7 @@
       </div>
       <div id="beginning">
         <p>Your story began on</p>
-        <form id="begin-form" novalidate>
+        <form id="begin-form" novalidate onsubmit="return false">
           <div class="date-box">
             <input id="dd" name="day" aria-label="Birth day" placeholder="DD" maxlength="2" type="text" inputmode="numeric" autocomplete="bday-day" required><span>/</span>
             <input id="mm" name="month" aria-label="Birth month" placeholder="MM" maxlength="2" type="text" inputmode="numeric" autocomplete="bday-month" required><span>/</span>
@@ -57,6 +57,7 @@
 <dialog id="viewer" aria-labelledby="viewer-name">
   <div class="between"><div><h2 id="viewer-name"></h2><p id="viewer-hint"></p></div><button type="button" class="circle" id="viewer-close" autofocus aria-label="Close 3D view"><i data-i="X"></i></button></div>
   <div id="viewer-stage"></div>
+  <div id="planet-browser" hidden><button class="circle" id="body-previous" aria-label="Previous planet"><i data-i="ArrowLeft"></i></button><button id="body-view">Close-up</button><button class="circle" id="body-next" aria-label="Next planet"><i data-i="ArrowRight"></i></button></div>
   <div id="viewer-facts"></div>
   <div id="viewer-actions">
     <button type="button" class="circle" id="viewer-out" aria-label="Zoom out"><i data-i="Minus"></i></button>
@@ -69,5 +70,6 @@
   <div class="between"><h2>Chapters</h2><button class="circle" id="dismiss" aria-label="Close chapters"><i data-i="X"></i></button></div>
   <p id="index-note"></p>
   <div id="all-chapters"></div>
+  <div id="tab-tools"><span>Resume on refresh in this tab</span><button id="forget-tab">Clear my data</button></div>
   <div class="between"><button id="details-view">Full dashboard <i data-i="ArrowUpRight"></i></button><button id="new-profile">Change birth date</button></div>
 </dialog>

@@ -8,6 +8,16 @@ import earthMap from '../data/day.jpg';
 import clouds from '../data/clouds.jpg';
 import lights from '../data/night.jpg';
 import lunarMap from '../data/moon.jpg';
+import reliefMap from '../data/lunar-topo.jpg';
+import mercury from '../data/2k_mercury.jpg';
+import venus from '../data/2k_venus_atmosphere.jpg';
+import mars from '../data/2k_mars.jpg';
+import jupiter from '../data/2k_jupiter.jpg';
+import saturn from '../data/2k_saturn.jpg';
+import uranus from '../data/2k_uranus.jpg';
+import neptune from '../data/2k_neptune.jpg';
+import solarMap from '../data/2k_sun.jpg';
+const planetMaps = [mercury, venus, earthMap, mars, jupiter, saturn, uranus, neptune];
 
 const PI = Math.PI,
   tau = PI * 2,
@@ -17,6 +27,16 @@ const dot = new T.SphereGeometry(1, 12, 9);
 const loader = new T.ImageLoader(),
   textures = new Map();
 let texturesChanged = () => {};
+const uploads = [];
+function queueUpload(fn) {
+  uploads.push(fn);
+  if (uploads.length === 1) requestAnimationFrame(uploadNext);
+}
+function uploadNext() {
+  const job = uploads.shift();
+  job?.();
+  if (uploads.length) requestAnimationFrame(uploadNext);
+}
 function texture(url) {
   if (textures.has(url)) return textures.get(url);
   const t = new T.Texture();
@@ -36,8 +56,10 @@ function texture(url) {
     t.image = bitmap;
   };
   const done = () => {
-    t.needsUpdate = true;
-    texturesChanged(t);
+    queueUpload(() => {
+      t.needsUpdate = true;
+      texturesChanged(t);
+    });
   };
   load().then(done, () =>
     loader.load(
@@ -102,10 +124,16 @@ function makeDust(g, n, color, spread = 2) {
   return pts;
 }
 function globe(g, time, night = false) {
-  const sun = sunlight(time),
-    lon = (sun.lon * PI) / 180,
-    lat = (sun.lat * PI) / 180;
-  const v = new V(Math.cos(lon) * Math.cos(lat), Math.sin(lat), -Math.sin(lon) * Math.cos(lat));
+  const v = new V();
+  let lon;
+  // Birth date changes the light direction, not the geometry or GPU programs.
+  g.userData.relight = (instant) => {
+    const sun = sunlight(instant),
+      lat = (sun.lat * PI) / 180;
+    lon = (sun.lon * PI) / 180;
+    v.set(Math.cos(lon) * Math.cos(lat), Math.sin(lat), -Math.sin(lon) * Math.cos(lat));
+  };
+  g.userData.relight(time);
   const mat = new T.ShaderMaterial({
     uniforms: {
       land: { value: texture(earthMap) },
@@ -138,19 +166,28 @@ function moon(g, f, r = 1, x = 0) {
   const mat = new T.ShaderMaterial({
     uniforms: {
       mapMoon: { value: texture(lunarMap) },
+      elevation: { value: texture(reliefMap) },
       sun: { value: new V(sgn * Math.sin(a), 0.0, Math.cos(a)) },
     },
     vertexShader: vertex,
-    fragmentShader: `uniform sampler2D mapMoon;uniform vec3 sun;varying vec2 vUv;varying vec3 normalV;
+    fragmentShader: `uniform sampler2D mapMoon,elevation;uniform vec3 sun;
+    varying vec2 vUv;varying vec3 normalV;
     void main(){
-      float l=texture2D(mapMoon,vUv).r;vec3 n=normalize(normalV);
-      vec2 pix=vec2(.00049,.00098);
-      float e=texture2D(mapMoon,vUv+vec2(pix.x,0.)).r-l;
-      float d=texture2D(mapMoon,vUv+vec2(0.,pix.y)).r-l;
-      vec3 bump=normalize(n+vec3(-e,-d,0.)*.68);
-      float k=max(0.,dot(sun,bump));
-      float b=l*(.13+1.42*pow(k,.45));
-      gl_FragColor=vec4(vec3(.028,.06,.103)+b*vec3(1.06,1.0,.935),1.);
+      vec3 color=texture2D(mapMoon,vUv).rgb;
+      vec3 n=normalize(normalV);
+      // A surface gradient in view space keeps the relief fixed on the Moon when dragged.
+      vec3 a=dFdx(n),b=dFdy(n);
+      vec3 u=cross(b,n),v=cross(n,a);
+      float det=dot(a,u);
+      float height=texture2D(elevation,vUv).r;
+      vec3 grad=(u*dFdx(height)+v*dFdy(height))*sign(det)/max(.0000001,abs(det));
+      vec3 bn=normalize(n-.022*grad);
+      float mu=max(0.,dot(sun,bn));
+      float visible=smoothstep(-.045,.04,dot(n,sun));
+      float earthshine=.071+.068*max(0.,-sun.z);
+      float light=visible*pow(mu,.46)*1.42;
+      vec3 shade=vec3(.019,.036,.069)+earthshine*color*vec3(.68,.87,1.1);
+      gl_FragColor=vec4(shade+color*light*vec3(1.06,1.,.935),1.);
     }`,
   });
   const o = ball(g, r, mat, x);
@@ -244,9 +281,18 @@ function planetary(g, all, f) {
   const radiance = ball(root, all ? 0.107 : 0.17, sun);
   const sunShader = new T.ShaderMaterial({
     vertexShader: vertex,
-    fragmentShader: `varying vec3 normalV;varying vec2 vUv;void main(){float u=fract(sin(dot(floor(vUv*700.),vec2(23.91,82.44)))*1234.13);float x=pow(abs(normalize(normalV).z),.75);gl_FragColor=vec4(1.,.48+.31*x+u*.12,.03+.36*x+u*.08,1.);}`,
+    uniforms: { surface: { value: texture(solarMap) } },
+    fragmentShader: `varying vec3 normalV;varying vec2 vUv;uniform sampler2D surface;
+    void main(){
+      float edge=pow(max(0.,normalize(normalV).z),.43);
+      vec3 raw=texture2D(surface,vUv).rgb;
+      float lum=dot(raw,vec3(.45,.4,.15));
+      vec3 hot=mix(vec3(1.,.36,.045),vec3(1.,.97,.73),smoothstep(.14,.94,lum));
+      gl_FragColor=vec4(hot*(.72+.42*edge)+vec3(.09,.014,.0),1.);
+    }`,
   });
   radiance.material = sunShader;
+  radiance.geometry = sphere;
   for (let i = 0; i < 7; i++) {
     const m = new T.MeshBasicMaterial({
       color: 0xffb429,
@@ -276,51 +322,106 @@ function planetary(g, all, f) {
         new T.ShaderMaterial({
           vertexShader: vertex,
           fragmentShader: `
-          varying vec2 vUv;varying vec3 normalV;uniform vec3 tint,lightDir;uniform float giant;
+          varying vec2 vUv;varying vec3 normalV;uniform vec3 tint,lightDir;uniform sampler2D surface;uniform float mapped;
           void main(){
-            float lat=vUv.y*62.+sin(vUv.x*31.4159)*.28;
-            float band=sin(lat)+.44*cos(2.3*lat+sin(vUv.x*18.85));
             vec3 n=normalize(normalV);
-            float lit=dot(n,normalize(lightDir+vec3(0.,0.,.38)));
-            vec3 rgb=pow(tint,vec3(.4545))*(.94+band*.12*giant);
-            gl_FragColor=vec4(rgb*(.38+.77*sqrt(max(.0,lit)))+vec3(.035,.06,.10)*pow(1.-max(0.,n.z),1.6),1.);
+            float mu=dot(n,normalize(lightDir));
+            vec3 albedo=mix(pow(tint,vec3(.4545)),texture2D(surface,vUv).rgb,mapped);
+            float rim=pow(1.-max(0.,n.z),3.2);
+            vec3 col=albedo*(.18+.91*pow(max(.0,mu),.52)) + vec3(.024,.038,.065);
+            gl_FragColor=vec4(col+rim*vec3(.14,.18,.23)*(.46+max(0.,mu)),1.);
           }`,
           uniforms: {
+            surface: { value: null },
+            mapped: { value: 0 },
             lightDir: { value: new V(0, 0, 1) },
             tint: { value: new T.Color(p.color) },
-            giant: { value: i === 4 || i === 5 ? 1 : 0.23 },
           },
         }),
       );
+      planet.geometry = sphere;
       if (i === 5) {
-        for (const [a, b, c] of [
-          [1.21, 1.51, 0xebce9e],
-          [1.54, 1.81, 0xb6996b],
-          [1.84, 1.92, 0xf8e4c1],
-        ]) {
-          const disk = new T.Mesh(
-            new T.RingGeometry(a, b, 96),
-            new T.MeshBasicMaterial({
-              color: c,
-              transparent: true,
-              opacity: 0.82,
-              side: T.DoubleSide,
-              depthWrite: false,
-            }),
-          );
-          planet.add(disk);
-          disk.rotation.x = PI / 2;
-        }
+        // Radial variation across the rings, the Cassini Division and the globe's shadow.
+        const disk = new T.Mesh(
+          new T.RingGeometry(1.17, 2.28, 144),
+          new T.ShaderMaterial({
+            transparent: true,
+            depthWrite: false,
+            side: T.DoubleSide,
+            forceSinglePass: true,
+            uniforms: { lightDir: planet.material.uniforms.lightDir },
+            vertexShader: `varying vec3 radial;
+            void main(){radial=normalize(normalMatrix*position)*length(position);
+            gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+            fragmentShader: `varying vec3 radial;uniform vec3 lightDir;
+            void main(){
+              float d=length(radial),w=max(.003,fwidth(d));
+              vec3 s=normalize(lightDir);
+              float eclipse=smoothstep(0.,.15,-dot(s,radial))*(1.-smoothstep(.96,1.03,length(cross(s,radial))));
+              float band=sin(d*173.)*.085+cos(d*64.)*.09+sin(d*317.)*.055;
+              float density=.5+.34*smoothstep(1.49,1.59,d)-.21*smoothstep(1.91,2.02,d);
+              float division=1.-.9*(1.-smoothstep(.021,.022+w,abs(d-1.99)));
+              vec3 col=mix(vec3(.63,.52,.41),vec3(.99,.91,.74),density+band);
+              col*=1.-.75*eclipse;
+              float alpha=clamp((density+band*.8)*division,0.,1.);
+              gl_FragColor=vec4(col,alpha);
+            }`,
+          }),
+        );
+        planet.add(disk);
+        disk.rotation.x = PI / 2;
       }
     }
-    markers.push({ i, r, mesh, path });
+    const portrait = all ? mesh.clone() : null;
+    if (portrait) {
+      portrait.visible = false;
+      g.add(portrait);
+    }
+    markers.push({ i, r, mesh, path, portrait });
   }
   if (all) g.userData.planets = markers;
   const angle = f.start,
     rotation = new T.Quaternion();
   const incident = new V();
-  let lastEpoch;
+  let lastEpoch,
+    closeup = -1,
+    entered = 0;
   return (t, v) => {
+    radiance.rotation.y = t * 0.037;
+    const focus = all && v.inspect ? v.planet : -1;
+    const picked = all ? markers[v.planet].mesh.children[0] : null;
+    if (picked && v.planet !== 2 && !picked.material.uniforms.surface.value)
+      picked.material.uniforms.surface.value = texture(planetMaps[v.planet]);
+    for (const m of markers) {
+      if (m.i === 2) continue;
+      const u = m.mesh.children[0].material.uniforms;
+      u.mapped.value = u.surface.value?.image ? 1 : 0;
+    }
+    if (closeup !== focus) {
+      entered = t;
+      closeup = focus;
+      root.visible = focus < 0;
+      for (const m of markers) if (m.portrait) m.portrait.visible = m.i === focus;
+    }
+    if (focus >= 0) {
+      const portrait = markers[focus].portrait;
+      const obj = portrait.children[0],
+        earth = focus === 2;
+      const travel = v.still ? 1 : 1 - Math.exp(-5.6 * (t - entered));
+      const r = (focus === 5 ? 0.48 : 0.99) * (0.83 + 0.17 * travel);
+      g.rotation.y = 0;
+      portrait.scale.setScalar(r / (earth ? 1 : obj.scale.x));
+      portrait.rotation.set(
+        earth ? 0.22 : focus === 5 ? 0.37 : 0.09,
+        -0.19 * (1 - travel),
+        [0.001, 0.046, 0.41, 0.44, 0.055, 0.466, 1.43, 0.49][focus] * 0.67,
+      );
+      obj.rotation.set(0, -PI / 2 + t * 0.092 + (1 - travel) * 0.28, 0);
+      if (earth) portrait.children[1].rotation.copy(obj.rotation);
+      const u = obj.material.uniforms;
+      (earth ? u.incoming : u.lightDir).value.set(-0.72, 0.28, 0.62).normalize();
+      return;
+    }
     const epoch = all ? (v.present ? v.now : angle) : angle + (v.now - angle) * v.path;
     g.rotation.y = 0.135 * Math.sin(t * 0.29);
     root.getWorldQuaternion(rotation);
@@ -600,9 +701,18 @@ function buildModel(i, data) {
     run = neuron(model);
   }
   if (i === 8) {
-    moon(model, data.sky);
-    run = (t) => {
-      model.rotation.y = 0.08 * Math.sin(t * 0.4);
+    const body = moon(model, data.sky);
+    let last;
+    run = (t, v) => {
+      const phase = v.lunarView || v.sky;
+      if (last !== phase) {
+        const a = (phase.angle * PI) / 180;
+        body.material.uniforms.sun.value.set((phase.phase < 180 ? 1 : -1) * Math.sin(a), 0, Math.cos(a));
+        body.scale.setScalar(Math.min(1.07, 384400 / phase.km));
+        last = phase;
+      }
+      model.rotation.y = 0.059 * Math.sin(t * 0.32);
+      model.rotation.x = 0.032 * Math.sin(t * 0.19);
     };
   }
   if (i === 9) run = webb(model);
@@ -642,6 +752,7 @@ export function gallery(motion) {
     frame,
     wake = () => {},
     size = '',
+    density = 0,
     generation = 0;
   const redraw = (texture) => {
     if (texture?.isTexture) renderer.initTexture(texture);
@@ -657,7 +768,7 @@ export function gallery(motion) {
     return [(p.x + 1) * 0.5 * canvas.clientWidth, (1 - p.y) * 0.5 * canvas.clientHeight];
   }
   s.pick = (e) => {
-    if (!current?.model.userData.planets) return;
+    if (!current?.model.userData.planets || frame?.inspect) return;
     const box = canvas.getBoundingClientRect();
     let best = -1,
       limit = Math.max(23, box.width * 0.038);
@@ -738,6 +849,14 @@ export function gallery(motion) {
     const key = i === 13 ? data.key : data.start;
     let entry = cache.get(i);
     if (entry?.key === key) return entry;
+    if (i === 1 && entry) {
+      entry.model.userData.relight(data.start);
+      entry.key = key;
+      entry.time = 0;
+      entry.pose = { pitch: 0, yaw: 0, zoom: 1 };
+      entry.version = -1;
+      return entry;
+    }
     if (entry) release(entry);
     const stage = id('exhibit-' + i);
     stage.onkeydown = (e) => {
@@ -769,22 +888,31 @@ export function gallery(motion) {
     run?.(time, data);
     renderer.render(scene, camera);
   }
+  // Adjacent stages have slightly different heights. Use their CSS aspect for
+  // projection, keeping the same backing store until resolution changes materially.
+  function fit(w, h, dt) {
+    const q = quality(w, h, dt);
+    const key = w + 'x' + h + '@' + q;
+    if (size === key) return;
+    const x = canvas.width / (w * q),
+      y = canvas.height / (h * q);
+    if (q !== density || x < 0.94 || y < 0.94 || x > 1.32 || y > 1.32) {
+      renderer.setDrawingBufferSize(w, h, q);
+      density = q;
+    }
+    size = key;
+  }
   function draw(dt) {
     if (!current || !renderer) return;
     const { stage } = current,
       w = stage.clientWidth,
       h = stage.clientHeight;
     if (!w || !h) return;
-    const q = quality(w, h, dt),
-      key = w + 'x' + h + '@' + q;
-    if (size !== key) {
-      renderer.setDrawingBufferSize(w, h, q);
-      size = key;
-    }
+    fit(w, h, dt);
     if (motion()) current.time += dt;
     if (current.i === 10 && motion()) frame.wallClock = Date.now();
     paint(current, frame, w / h, s);
-    if (current.i === 5) {
+    if (current.i === 5 && !frame.inspect) {
       const marker = current.model.userData.planets[frame.planet];
       const [x, y] = screenPosition(marker);
       const tag = id('planet-tag');
@@ -800,10 +928,7 @@ export function gallery(motion) {
     const { stage, pose } = entry;
     if (!stage.clientWidth || !stage.clientHeight) return;
     const aspect = stage.clientWidth / stage.clientHeight;
-    if (!current) {
-      renderer.setDrawingBufferSize(stage.clientWidth, stage.clientHeight, Math.min(devicePixelRatio, 1.4));
-      size = '';
-    }
+    if (!current) fit(stage.clientWidth, stage.clientHeight, 0);
     paint(entry, data, aspect, pose);
     const pic = (entry.preview ??= document.createElement('canvas'));
     pic.className = 'held-frame';
@@ -826,7 +951,16 @@ export function gallery(motion) {
       note.disabled = true;
       return;
     }
-    const controls = [data.path, data.planet, data.present, data.future, data.weeks, data.bpm].join('|');
+    const controls = [
+      data.path,
+      data.planet,
+      data.present,
+      data.future,
+      data.weeks,
+      data.bpm,
+      data.lunarIndex,
+      data.inspect,
+    ].join('|');
     if (current && i === current.i && current.key === (i === 13 ? data.key : data.start)) {
       frame = data;
       if (current.controls !== controls) {
@@ -843,6 +977,7 @@ export function gallery(motion) {
     frame = data;
     current = null;
     for (const entry of [...cache.values()]) {
+      if (entry.i === 1 && i === 1) continue;
       if (Math.abs(entry.i - i) > 2 || entry.key !== (entry.i === 13 ? data.key : data.start)) release(entry);
     }
     if (!i) {
