@@ -1,5 +1,6 @@
 import * as T from 'three';
-import { id, control, reduced, animate } from './scene.mjs';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { control, animate, resolution } from './scene.mjs';
 
 const PI = Math.PI;
 const vertex = `
@@ -45,7 +46,7 @@ function sandMaterial() {
       `
     void main(){
       vec3 norm=normalize(n);
-      float grain=noise(floor(gl_FragCoord.xy));
+      float grain=noise(floor((local.xy+local.zy*.4)*285.));
       float f=dot(norm,normalize(vec3(-.69,.73,.38)))*.43+.52;
       vec3 c=mix(vec3(.47,.23,.066),vec3(1.06,.78,.32),f);
       c+=(grain-.5)*.24+pow(grain,13.)*.42+vec3(.15,.11,.05)*abs(norm.y);
@@ -222,6 +223,20 @@ export function timepiece(el, motion) {
       mesh(new T.SphereGeometry(0.026, 24, 16), gold, 0.801 * sign, post);
     }
   }
+  // The frame moves as a single solid object. Batch its brass and enamel pieces.
+  g.updateMatrixWorld(true);
+  for (const material of [gold, dark]) {
+    const parts = [];
+    g.traverse((o) => {
+      if (o.isMesh && !o.isInstancedMesh && o.material === material) parts.push(o);
+    });
+    const geometry = mergeGeometries(parts.map((o) => o.geometry.applyMatrix4(o.matrixWorld)));
+    for (const o of parts) {
+      o.removeFromParent();
+      o.geometry.dispose();
+    }
+    g.add(new T.Mesh(geometry, material));
+  }
   const particles = new T.BufferGeometry(),
     N = 720,
     pos = new Float32Array(N * 3),
@@ -237,14 +252,17 @@ export function timepiece(el, motion) {
   let t = 0,
     width = 0,
     height = 0,
+    density = 0,
     hover = 0,
     target = 0;
   const s = { pitch: 0.036, yaw: -0.18, zoom: 1, min: 0.87, max: 1.05 };
+  const quality = resolution(() => Math.min(2, devicePixelRatio * 1.45));
   control(
     el,
     s,
     () => {
       s.pitch = Math.max(-0.29, Math.min(0.29, s.pitch));
+      wake();
     },
     false,
   );
@@ -252,33 +270,48 @@ export function timepiece(el, motion) {
     target = (e.clientX - el.getBoundingClientRect().left) / el.clientWidth - 0.5;
   });
   el.addEventListener('pointerleave', () => (target = 0));
-  animate(el, (dt) => {
-    if (!el.clientWidth || !el.clientHeight) return;
-    if (el.clientWidth !== width || el.clientHeight !== height) {
-      width = el.clientWidth;
-      height = el.clientHeight;
-      renderer.setPixelRatio(Math.min(2, devicePixelRatio * 1.6));
-      renderer.setSize(width, height, false);
-      camera.aspect = width / height;
-      camera.updateProjectionMatrix();
-    }
-    if (motion()) {
-      t += dt;
-      hover += (target - hover) * 0.065;
-    }
-    g.rotation.y = s.yaw + Math.sin(t * 0.49) * 0.088 + hover * 0.49;
-    g.rotation.x = s.pitch + 0.038 * Math.sin(t * 0.66);
-    g.position.y = 0.027 * Math.sin(t * 1.31);
-    for (let i = 0; i < N; i++) {
-      const [start, a, r] = seed[i],
-        u = (start + t * 1.16) % 1;
-      const d = 0.004 + u * u * 0.982,
-        radius = (0.005 + 0.009 * d) * r;
-      pos[i * 3] = Math.cos(a) * radius;
-      pos[i * 3 + 1] = -0.56 * d;
-      pos[i * 3 + 2] = Math.sin(a) * radius;
-    }
-    sand.geometry.attributes.position.needsUpdate = true;
-    renderer.render(scene, camera);
+  let ready = false;
+  renderer.compileAsync(scene, camera).then(() => {
+    ready = true;
+    wake();
   });
+  const wake = animate(
+    el,
+    (dt) => {
+      if (!ready) return;
+      const w = el.clientWidth,
+        h = el.clientHeight;
+      if (!w || !h) return;
+      const q = quality(w, h, dt);
+      if (w !== width || h !== height || density !== q) {
+        width = w;
+        height = h;
+        density = q;
+        renderer.setDrawingBufferSize(w, h, q);
+        camera.aspect = width / height;
+        camera.updateProjectionMatrix();
+      }
+      if (motion()) {
+        t += dt;
+        hover += (target - hover) * (1 - Math.exp(-2.7 * dt));
+      }
+      g.rotation.y = s.yaw + Math.sin(t * 0.49) * 0.088 + hover * 0.49;
+      g.rotation.x = s.pitch + 0.038 * Math.sin(t * 0.66);
+      g.position.y = 0.027 * Math.sin(t * 1.31);
+      for (let i = 0; i < N; i++) {
+        const [start, a, r] = seed[i],
+          u = (start + t * 1.16) % 1;
+        const d = 0.004 + u * u * 0.982,
+          radius = (0.005 + 0.009 * d) * r;
+        pos[i * 3] = Math.cos(a) * radius;
+        pos[i * 3 + 1] = -0.56 * d;
+        pos[i * 3 + 2] = Math.sin(a) * radius;
+      }
+      sand.geometry.attributes.position.needsUpdate = true;
+      renderer.render(scene, camera);
+      if (el.classList.contains('still-clock')) el.classList.remove('still-clock');
+    },
+    () => ready && motion(),
+  );
+  return wake;
 }

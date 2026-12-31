@@ -18,7 +18,7 @@ try {
   mkdirSync('data/posters', { recursive: true });
   for (let i = 0; i <= 14; i++) {
     if (i) await page.evaluate((i) => document.getElementById('rail').children[i - 1].click(), i);
-    const sel = i ? '#exhibit-' + i + ' canvas' : '#clock-piece canvas';
+    const sel = i ? '#exhibit-' + i + ' canvas[data-live]' : '#clock-piece:not(.still-clock) canvas';
     await page.waitForSelector(sel, { timeout: 4000 });
     await page.waitForTimeout(500);
     const url = await page.locator(sel).evaluate((c) => c.toDataURL('image/webp', 0.9));

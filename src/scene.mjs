@@ -11,28 +11,61 @@ export const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 export const clamp = (v, low, high) => Math.min(high, Math.max(low, v));
 export const id = (s) => document.getElementById(s);
 
-export function animate(el, draw) {
+// One vsync per visible frame. Paused views sleep until input, resize or a resource finishes loading.
+export function animate(el, draw, running = () => true) {
   let visible = false,
     last = 0,
     frame = 0;
-  function run(t) {
-    frame = 0;
-    if (!visible || document.hidden) return;
-    if (t - last >= 1000 / 35) {
-      draw(Math.min(0.08, (t - last) / 1000));
-      last = t;
-    }
-    frame = requestAnimationFrame(run);
-  }
   function wake() {
     if (!frame && visible && !document.hidden) frame = requestAnimationFrame(run);
   }
+  function stop() {
+    if (frame) cancelAnimationFrame(frame);
+    frame = last = 0;
+  }
+  function run(t) {
+    frame = 0;
+    if (!visible || document.hidden) return;
+    const dt = last ? (t - last) / 1000 : 0;
+    last = t;
+    draw(Math.max(0, Math.min(0.05, dt)));
+    if (running()) wake();
+    else last = 0;
+  }
   new IntersectionObserver(([entry]) => {
     visible = entry.isIntersecting;
-    wake();
+    if (visible) wake();
+    else stop();
   }).observe(el);
-  document.addEventListener('visibilitychange', wake);
-  wake();
+  new ResizeObserver(wake).observe(el);
+  document.addEventListener('visibilitychange', () => (document.hidden ? stop() : wake()));
+  el.addEventListener('webglcontextrestored', wake, true);
+  return wake;
+}
+
+// Reduce fill rate only for sustained frame loss. Brief input stalls must not trigger a resize.
+export function resolution(max) {
+  let scale = 1,
+    frames = 0,
+    missed = 0,
+    good = 0;
+  return (w, h, dt = 0) => {
+    if (dt > 0) {
+      frames++;
+      if (dt > 0.023) missed++;
+      if (frames >= 45) {
+        if (missed >= 7) {
+          scale = Math.max(0.65, scale - 0.15);
+          good = 0;
+        } else if (!missed && ++good >= 8) {
+          scale = Math.min(1, scale + 0.05);
+          good = 0;
+        } else if (missed) good = 0;
+        frames = missed = 0;
+      }
+    }
+    return Math.max(0.7, Math.min(max(), Math.sqrt(1250000 / Math.max(1, w * h))) * scale);
+  };
 }
 
 export function control(el, s, changed, allowZoom = true) {
@@ -235,7 +268,7 @@ function orbit(parent, r, theta, tilt, dashed) {
   return point;
 }
 
-function worldRenderer(el) {
+function worldRenderer(el, wake) {
   const renderer = new T.WebGLRenderer({ alpha: true, antialias: true, powerPreference: 'low-power' });
   el.append(renderer.domElement);
   const scene = new T.Scene(),
@@ -245,9 +278,13 @@ function worldRenderer(el) {
   let dirty = true;
   renderer.domElement.addEventListener('webglcontextrestored', () => {
     dirty = true;
+    wake();
   });
   const uniform = (url) => {
-    const value = load.load(url, () => (dirty = true));
+    const value = load.load(url, () => {
+      dirty = true;
+      wake();
+    });
     value.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
     value.wrapS = T.RepeatWrapping;
     return { value };
@@ -342,7 +379,7 @@ function worldRenderer(el) {
 }
 
 // A software-projected, draggable sphere for browsers without WebGL2.
-function fallback(el, notify) {
+function fallback(el, notify, wake) {
   id('sunlight').hidden = true;
   notify('Using the lightweight Earth view on this browser.');
   const canvas = document.createElement('canvas'),
@@ -357,6 +394,7 @@ function fallback(el, notify) {
     const g = tmp.getContext('2d');
     g.drawImage(img, 0, 0, 1024, 512);
     pixels = g.getImageData(0, 0, 1024, 512).data;
+    wake();
   };
   img.src = day;
   let last = '';
@@ -419,21 +457,24 @@ export function globe(notify, icon) {
   };
   let render,
     old,
+    wake = () => {},
     asOf = Date.now();
   function initRenderer() {
     try {
-      render = worldRenderer(el);
+      render = worldRenderer(el, wake);
     } catch {
-      render = fallback(el, notify);
+      render = fallback(el, notify, wake);
     }
   }
   const motion = () => {
+    wake();
     const name = s.running ? 'Pause rotation' : 'Play rotation';
     id('pause').replaceChildren(icon(s.running ? 'Pause' : 'Play'));
     id('pause').title = name;
     id('pause').setAttribute('aria-label', name);
   };
   const zoom = control(el, s, () => {
+    wake();
     if (s.running) {
       s.running = false;
       motion();
@@ -460,6 +501,7 @@ export function globe(notify, icon) {
     if (e.key === 'Escape' && s.expanded) expand(false);
   });
   function setSun(ms, active) {
+    wake();
     asOf = ms;
     id('sun-label').hidden = !active;
     id('sunlight').setAttribute('aria-pressed', String(active));
@@ -476,16 +518,20 @@ export function globe(notify, icon) {
     }
   };
   motion();
-  animate(el, (dt) => {
-    if (s.running) {
-      s.yaw += dt * 0.009;
-      s.clock += dt;
-    }
-    if (el.clientWidth && el.clientHeight) {
-      if (!render) initRenderer();
-      render(s, el.clientWidth, el.clientHeight);
-    }
-  });
+  wake = animate(
+    el,
+    (dt) => {
+      if (s.running) {
+        s.yaw += dt * 0.009;
+        s.clock += dt;
+      }
+      if (el.clientWidth && el.clientHeight) {
+        if (!render) initRenderer();
+        render(s, el.clientWidth, el.clientHeight);
+      }
+    },
+    () => s.running,
+  );
   return {
     date(ms) {
       if (!s.solar) {

@@ -1764,7 +1764,7 @@ body:has(dialog[open]) #book {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, #f4faff3d, transparent 52%, transparent 87%, #06234725);
+  background: linear-gradient(180deg, #f4faff3d, transparent 52%, transparent 86%, #06234766);
 }
 .cover-art {
   position: absolute;
@@ -2427,7 +2427,7 @@ body:has(dialog[open]) #book {
   width: 100%;
   height: 100%;
   outline-offset: -8px;
-  filter: drop-shadow(0 22px 18px #21375316);
+  transform: translateZ(0);
 }
 .visual:active {
   cursor: grabbing;
@@ -2521,37 +2521,8 @@ body:has(dialog[open]) #book {
   inset: -8px;
   z-index: -1;
 }
-@media (prefers-reduced-motion: no-preference) {
-  .spread.in-view .visual canvas {
-    animation: zoomIn 1.25s cubic-bezier(0.19, 0.72, 0.18, 1) both;
-  }
-  .spread.in-view .copy {
-    animation: unfold 0.82s cubic-bezier(0.23, 0.68, 0.33, 1) both;
-  }
-  @keyframes zoomIn {
-    from {
-      opacity: 0;
-      transform: scale(1.24);
-    }
-    to {
-      opacity: 1;
-      transform: scale(1);
-    }
-  }
-  @keyframes unfold {
-    from {
-      opacity: 0;
-      transform: translateY(30px);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
-  }
-}
-#reader:has(#motion[title='Resume motion']) .spread .copy,
-#reader:has(#motion[title='Resume motion']) .visual canvas {
-  animation: none;
+.visual .held-frame {
+  pointer-events: none;
 }
 @media (max-width: 1100px) {
   #reader {
@@ -2602,7 +2573,7 @@ body:has(dialog[open]) #book {
     max-width: 600px;
   }
   .visual canvas {
-    filter: drop-shadow(0 8px 12px #21375313);
+    transform: translateZ(0);
   }
   .celestial-ring {
     height: 85%;
@@ -2949,6 +2920,284 @@ main h1 {
     font-size: 13.5px;
   }
 }
+
+/* Keep one camera across the inline and expanded views. */
+.visual:not(.no-gl) .figure-note {
+  pointer-events: auto;
+  cursor: zoom-in;
+  border: 1px solid #31547920;
+  backdrop-filter: blur(10px);
+}
+.visual:not(.no-gl) .figure-note:hover {
+  background: #fff;
+  box-shadow: 0 6px 20px #19345818;
+}
+.visual.no-gl .figure-note {
+  border: 0;
+}
+#planet-tag {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  pointer-events: none;
+  color: #65471d;
+  font-weight: 650;
+  font-size: 12px;
+  padding: 3px 8px;
+  border-radius: 10px;
+  background: #fffaf0ed;
+  border: 1px solid #af803e40;
+}
+.no-gl #planet-tag,
+#viewer .figure-note,
+#viewer .celestial-ring {
+  display: none;
+}
+#viewer {
+  max-width: none;
+  max-height: none;
+  width: 100vw;
+  height: 100dvh;
+  padding: 0;
+  overflow: hidden;
+  margin: auto;
+  border: 0;
+  border-radius: 0;
+  color: var(--sea);
+  background: radial-gradient(ellipse at 50% 50%, var(--wash), #fcfdff 80%);
+}
+#viewer .between,
+#viewer-actions {
+  position: absolute;
+  z-index: 3;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+}
+#viewer .between {
+  top: max(env(safe-area-inset-top), 18px);
+  padding: 0 4%;
+}
+#viewer h2 {
+  font: 700 clamp(18px, 2.4vw, 32px)/1.2 var(--folio);
+  letter-spacing: -0.035em;
+}
+#viewer-actions {
+  justify-content: center;
+  bottom: max(env(safe-area-inset-bottom), 20px);
+  gap: 10px;
+}
+#viewer-stage,
+#viewer .visual,
+#viewer .visual canvas {
+  touch-action: none;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+}
+#viewer .circle {
+  background: #ffffffd6;
+  width: 44px;
+  height: 44px;
+}
+#viewer .circle:hover {
+  background: var(--sea);
+  color: white;
+}
+#viewer .visual canvas {
+  filter: none;
+}
+@media (max-width: 840px) {
+  .viewer-slot {
+    height: 30vh;
+  }
+}
+.visual::before {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  bottom: 4%;
+  left: 18%;
+  width: 64%;
+  height: 8%;
+  background: radial-gradient(ellipse, #183b6717, transparent 69%);
+}
+.spread-2 .visual::before,
+.spread-6 .visual::before,
+.spread-4 .visual::before,
+.spread-5 .visual::before {
+  display: none;
+}
+
+.chart-wrap {
+  position: relative;
+  padding-right: 39px;
+}
+.chart-open {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  background: #ffffff6b;
+  border: 1px solid #112c4921;
+  border-radius: 50%;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  color: var(--sea);
+  padding: 0;
+}
+.chart-open:hover {
+  background: white;
+  border-color: #4f729b;
+}
+.chart-open .icon {
+  width: 14px;
+  height: 14px;
+}
+.plot-guide {
+  position: absolute;
+  inset-block: 0;
+  pointer-events: none;
+  width: 1px;
+  background: var(--hue);
+  opacity: 0.32;
+}
+.plot-track {
+  background: repeating-linear-gradient(180deg, #21426910 0 1px, transparent 1px 32.5%);
+}
+.plot-controls {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  margin: 10px 0 24px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  font-size: 14px;
+}
+.plot-controls button:disabled {
+  opacity: 0.4;
+}
+#big-chart .plot-track {
+  height: clamp(78px, 24vh, 210px);
+  margin: 12px 0 7px;
+}
+#big-chart .plot-bounds small {
+  font-size: 12px;
+}
+#big-chart {
+  margin-top: 0;
+  outline-offset: 5px;
+}
+#plot-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+#plot-stats strong {
+  display: block;
+  font-size: clamp(14px, 4.1vw, 18px);
+}
+#content #plot-stats .fact {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  justify-content: start;
+  padding: 0;
+  border: 0;
+}
+#content #plot-stats .fact strong {
+  font-size: clamp(13px, 4vw, 17px);
+  text-align: left;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+#viewer-hint {
+  margin: 5px 0 0;
+  font-size: clamp(11px, 2.9vw, 13px);
+  color: #506379;
+}
+#viewer-facts {
+  display: none;
+}
+@media (max-aspect-ratio: 3/4) and (min-height: 620px) {
+  #viewer-facts {
+    position: absolute;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    bottom: calc(72px + 2dvh);
+    left: 5%;
+    right: 5%;
+    z-index: 2;
+    text-align: center;
+    gap: 10px;
+    pointer-events: none;
+    background: #ffffffa6;
+    backdrop-filter: blur(12px);
+    padding: 12px;
+    border-radius: 18px;
+  }
+  #viewer-facts .fact + .fact {
+    border-left: 1px solid #13294a22;
+  }
+  #viewer-facts strong {
+    display: block;
+    font: 700 clamp(14px, 4vw, 19px)/1.45 var(--folio);
+    letter-spacing: -0.025em;
+  }
+  #viewer-facts span {
+    font-size: 11px;
+  }
+}
+@media (max-width: 360px) {
+  #plot-stats {
+    grid-template-columns: 1fr;
+  }
+  #content #plot-stats .fact {
+    display: flex;
+    justify-content: space-between;
+    gap: 2px;
+  }
+  #content #plot-stats .fact span {
+    font-size: 11px;
+  }
+}
+@media (max-width: 420px) {
+  .chart-wrap {
+    padding-right: 34px;
+  }
+  .chart-open {
+    width: 28px;
+    height: 28px;
+  }
+  .chart-wrap .plot-title {
+    font-size: 10.6px;
+  }
+  .series-chart .plot-title {
+    flex-wrap: wrap;
+    gap: 3px;
+  }
+}
+
+#book .spread:not(.in-view) #planet-tag {
+  display: none;
+}
+#planet-tag {
+  max-width: calc(100% - 6px);
+  font-variant-numeric: tabular-nums;
+}
+#clock-piece.still-clock canvas {
+  opacity: 0;
+}
+body.reading:has(#viewer[open]) #mast {
+  visibility: hidden;
+}
 #clock-piece.still-clock{--poster:url(./data/posters/0.webp)}
 #exhibit-1.no-gl{--plate:url(./data/posters/1.webp)}
 #exhibit-2.no-gl{--plate:url(./data/posters/2.webp)}
@@ -2995,7 +3244,7 @@ main h1 {
           </svg>
         </div>
         <h1 aria-label="Life Engine"><span aria-hidden="true">Life</span><span aria-hidden="true">Engine</span></h1>
-        <div id="clock-piece" aria-label="Three-dimensional hourglass. Drag to rotate." role="group" tabindex="0"></div>
+        <div id="clock-piece" class="still-clock" aria-label="Three-dimensional hourglass. Drag to rotate." role="group" tabindex="0"></div>
       </div>
       <div id="beginning">
         <p>Your story began on</p>
@@ -3021,6 +3270,17 @@ main h1 {
   </div>
 </div>
 <button id="to-story" class="secondary"><i data-i="ArrowLeft"></i> Back to story</button>
+<dialog id="viewer" aria-labelledby="viewer-name">
+  <div class="between"><div><h2 id="viewer-name"></h2><p id="viewer-hint"></p></div><button type="button" class="circle" id="viewer-close" autofocus aria-label="Close 3D view"><i data-i="X"></i></button></div>
+  <div id="viewer-stage"></div>
+  <div id="viewer-facts"></div>
+  <div id="viewer-actions">
+    <button type="button" class="circle" id="viewer-out" aria-label="Zoom out"><i data-i="Minus"></i></button>
+    <button type="button" class="circle" id="viewer-home" aria-label="Reset view"><i data-i="RotateCcw"></i></button>
+    <button type="button" class="circle" id="viewer-in" aria-label="Zoom in"><i data-i="Plus"></i></button>
+    <button type="button" class="circle" id="viewer-play" aria-label="Pause motion"></button>
+  </div>
+</dialog>
 <dialog id="contents" aria-label="All chapters">
   <div class="between"><h2>Chapters</h2><button class="circle" id="dismiss" aria-label="Close chapters"><i data-i="X"></i></button></div>
   <p id="index-note"></p>
@@ -3159,5 +3419,5 @@ main h1 {
     if (location.hash==='#classic'||new URLSearchParams(location.search).has('d')) {
       document.write('<script src="./assets/classic.js"><\/script>');
     }
-    </script><script src="./assets/life.js"></script>
+    </script><script src="./assets/life.js?v=6f775c87016f"></script>
 </body></html>

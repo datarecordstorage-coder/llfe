@@ -98,13 +98,24 @@ export function speed(ms) {
 // Fractional days use a separate sample so that the first and last day count only once.
 export function orbitDistance(start) {
   const sums = [0];
-  return (end) => {
+  function measure(end) {
     const t = Math.max(0, end - start),
       n = Math.floor(t / DAY);
     for (let i = sums.length; i <= n; i++) sums.push(sums[i - 1] + 86400 * speed(start + (i - 0.5) * DAY));
     const rest = t - n * DAY;
     return sums[n] + (rest / 1000) * speed(start + n * DAY + rest / 2);
+  }
+  // Populate the exact same daily samples in small slices while the reader is on earlier chapters.
+  measure.warm = (end, budget = 3) => {
+    const count = Math.floor((end - start) / DAY);
+    const until = performance.now() + budget;
+    while (sums.length <= count) {
+      measure(start + Math.min(count, sums.length + 63) * DAY);
+      if (performance.now() >= until) return false;
+    }
+    return true;
   };
+  return measure;
 }
 export function readQuakes(json) {
   if (!Number.isFinite(json?.metadata?.generated) || !Array.isArray(json.features))

@@ -102,7 +102,7 @@ export function calendarFacts(b, ms) {
   const leapdays = leaps(lastYear) - leaps(firstYear);
   let match = 0,
     nextSame;
-  for (let yr = b.year + 1; yr <= date.year + 40; yr++) {
+  for (let yr = b.year + 1; yr <= date.year + 400; yr++) {
     const d = birth.with({ year: yr });
     if (d.day !== b.day || d.dayOfWeek !== b.dayOfWeek) continue;
     if (Temporal.PlainDate.compare(d, date) <= 0) match++;

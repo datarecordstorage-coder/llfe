@@ -27,7 +27,10 @@ export function trend(id, state) {
     const orbit = Math.floor((t - start) / year);
     const t0 = start + orbit * year;
     const dates = Array.from({ length: 97 }, (_, i) => t0 + (year * i) / 96);
-    const index = dates.findIndex((d) => d >= t);
+    const index = Math.max(
+      0,
+      dates.findIndex((d) => d >= t),
+    );
     if (dates[index] !== t) dates.splice(index, 0, t);
     const points = dates.map(speed);
     return {
@@ -36,6 +39,7 @@ export function trend(id, state) {
       positions: dates.map((d) => (d - t0) / year),
       color: '#aa6927',
       name: 'Speed during this orbit',
+      dates,
       first: 'Start',
       last: 'One orbit',
       label: (i) => points[i].toFixed(2) + ' km/s',
@@ -49,6 +53,7 @@ export function trend(id, state) {
       index: target === -1 ? points.length - 1 : target,
       color: '#286ba8',
       name: 'World population',
+      years: plotYears,
       first: plotYears[0][0],
       last: plotYears.at(-1)[0],
       label: (i) => plotYears[i][0] + ' · ' + (points[i] / 1e9).toFixed(3) + 'B',
@@ -63,12 +68,13 @@ export function trend(id, state) {
     index: 0,
     color: '#525bb1',
     name: 'Moon phase · first 30 days',
+    dates: points.map((_, i) => start + (i * DAY) / 2),
     first: 'Birth',
     last: 'Day 30',
     label: (i) => (i ? '+' + i / 2 + 'd · ' : '') + points[i].toFixed(1) + '% lit',
   };
 }
-export function renderTrend(element, id, state) {
+export function renderTrend(element, id, state, onValue) {
   const { key, start, now, bpm, path } = state;
   const stamp =
     key +
@@ -87,6 +93,7 @@ export function renderTrend(element, id, state) {
       4 + 392 * (spec.positions?.[i] ?? i / (points.length - 1)),
       40 - ((v - min) * 34) / (max - min || 1),
     ]);
+    const gradient = 'area' + element.id;
     const pathString =
       'M' +
       xy
@@ -98,10 +105,10 @@ export function renderTrend(element, id, state) {
     element.dataset.stamp = stamp;
     element.innerHTML = `<div class="plot-title"><span>${name}</span><output></output></div>
     <div class="plot-track"><svg viewBox="0 0 400 47" preserveAspectRatio="none" aria-hidden="true">
-     <defs><linearGradient id="area${id}" x1="0" x2="0" y1="0" y2="1"><stop stop-color="${color}" stop-opacity=".22"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>
-     <path d="${pathString}L396 46H4Z" fill="url(#area${id})"/>
+     <defs><linearGradient id="${gradient}" x1="0" x2="0" y1="0" y2="1"><stop stop-color="${color}" stop-opacity=".22"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>
+     <path d="${pathString}L396 46H4Z" fill="url(#${gradient})"/>
      <path d="${pathString}" vector-effect="non-scaling-stroke" stroke-width="1.65" stroke="${color}" fill="none"/>
-    </svg><span class="cursor"></span></div>
+    </svg><span class="plot-guide"></span><span class="cursor"></span></div>
     <div class="plot-bounds"><small>${first}</small><small>${last}</small></div>`;
     element.style.setProperty('--hue', color);
     element.setAttribute('role', 'slider');
@@ -117,24 +124,33 @@ export function renderTrend(element, id, state) {
       curr = j;
       const [x, y] = xy[j],
         c = element.querySelector('.cursor');
-      c.style.left = x / 4 + '%';
+      element.querySelector('.plot-guide').style.left = c.style.left = x / 4 + '%';
       c.style.top = (y * 100) / 47 + '%';
       element.querySelector('output').textContent = spec.label(j);
       element.setAttribute('aria-valuenow', j);
       element.setAttribute('aria-valuetext', spec.label(j));
+      onValue?.(spec, j);
+      element.index = j;
     };
     const move = (e) => {
       const box = element.getBoundingClientRect();
       hover = true;
-      mark(Math.round(((e.clientX - box.left) / box.width) * (points.length - 1)));
+      const x = ((e.clientX - box.left) * 400) / box.width;
+      let j = 0;
+      for (let i = 1; i < xy.length; i++) if (Math.abs(xy[i][0] - x) < Math.abs(xy[j][0] - x)) j = i;
+      if (j !== curr) mark(j);
     };
     element.onpointermove = move;
-    element.onpointerdown = move;
+    element.onpointerdown = (e) => {
+      element.focus({ preventScroll: true });
+      move(e);
+    };
     element.onpointerleave = () => {
       hover = false;
       if (!focus) mark(spec.index);
     };
     element.onfocus = () => (focus = true);
+    element.mark = mark;
     element.onblur = () => {
       focus = false;
       mark(spec.index);
@@ -149,9 +165,9 @@ export function renderTrend(element, id, state) {
     };
     element.refresh = (i) => {
       spec.index = i;
-      if (!hover && !focus) mark(i);
+      if (!hover && !focus && curr !== i) mark(i);
     };
     mark(index);
   }
-  if (id === 2) element.refresh(Math.floor((now - start) / 100) % 120);
+  if (id === 2 && !state.paused) element.refresh(Math.floor((now - start) / 100) % 120);
 }

@@ -102,6 +102,10 @@ try {
   await d.keyboard.press('Escape');
   await d.click('#next-page');
   await chapter(d, 2);
+  await d.click('[data-trend="2"]');
+  await d.locator('#big-chart').press('End');
+  assert.match(await d.innerText('#plot-reading'), /12.0 s/);
+  await d.keyboard.press('Escape');
   await d.click('#primary-2');
   await d.fill('#bpm', '83');
   await d.click('#preferences .primary');
@@ -114,7 +118,15 @@ try {
     const label = await d.innerText('#sentence-' + i);
     assert.ok(label && !/undefined|NaN|Infinity/.test(label));
     await d.waitForTimeout(210);
-    assert.equal(await d.locator('.visual canvas').count(), 1);
+    assert.equal(await d.locator('.visual canvas[data-live]').count(), 1);
+    if ([4, 7, 8].includes(i)) {
+      await d.click('[data-trend="' + i + '"]');
+      await d.locator('#big-chart').press('Home');
+      const first = await d.innerText('#plot-reading');
+      await d.click('#plot-more');
+      assert.notEqual(await d.innerText('#plot-reading'), first);
+      await d.keyboard.press('Escape');
+    }
     if (i === 4) {
       await d.locator('#orbit-range').press('Home');
       assert.match(await d.innerText('#sentence-4'), /0 km/);
@@ -125,6 +137,12 @@ try {
       await d.locator('#orbit-range').press('End');
     }
     if (i === 5) {
+      await d.click('#exhibit-5 .figure-note');
+      await d.waitForSelector('#viewer[open] canvas[data-live]');
+      await d.click('#viewer-in');
+      await d.click('#viewer-home');
+      await d.keyboard.press('Escape');
+      await chapter(d, 5);
       await d.selectOption('#pick-planet', '5');
       assert.match(await d.innerText('#sentence-5'), /Saturn/);
       await d.click('#toggle-epoch');
@@ -134,7 +152,14 @@ try {
       await d.click('#minor-8');
       await d.selectOption('#city', { label: 'New Delhi' });
       await d.click('#horizon-form button');
-      assert.match(await d.innerText('#rise-results'), /Sunrise/);
+      const delhi = await d.innerText('#rise-results');
+      assert.match(delhi, /Sunrise/);
+      await d.selectOption('#city', { label: 'Mumbai' });
+      assert.notEqual(await d.innerText('#rise-results'), delhi);
+      await d.selectOption('#city', { label: 'New York' });
+      assert.match(await d.innerText('#rise-results'), /America\/New_York/);
+      await d.fill('#lat', '12.2');
+      assert.equal(await d.innerText('#rise-results'), '');
       await d.keyboard.press('Escape');
     }
     if (i === 12) {
@@ -187,10 +212,22 @@ try {
   await chapter(m, 1);
   assert.match(await m.innerText('#sentence-1'), /17:45/);
   await jump(m, 7);
+  await m.tap('[data-trend="7"]');
+  for (const w of [390, 320]) {
+    await m.setViewportSize({ width: w, height: 740 });
+    assert.ok(await m.locator('#modal').evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+  }
+  await m.setViewportSize({ width: 390, height: 844 });
+  await m.tap('#close');
   await m.click('#primary-7');
   assert.match(await m.innerText('#content'), /No data/);
   await m.click('#close');
   await jump(m, 8);
+  await m.tap('#exhibit-8 .figure-note');
+  await m.waitForSelector('#viewer[open] canvas[data-live]');
+  await m.tap('#viewer-in');
+  await m.tap('#viewer-close');
+  await chapter(m, 8);
   await m.click('#primary-8');
   assert.match(await m.innerText('#content'), /Moon illumination/);
   await m.click('#close');

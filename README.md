@@ -4,9 +4,9 @@
 
 ## How to explore
 
-- Enter a date from 1900 onward. Add the local birth time and the time zone at birth for more precise results. Open **Birth sky** and choose a city or coordinates for local rise and set times.
-- Scroll, use the arrow keys, or open **Chapters**. Drag the models to rotate them. The motion control respects the reduced motion preference. Devices without WebGL2 get stills of the 3D scenes. The detailed Earth view also supports a software globe.
-- Inspect the charts using touch, a pointer or the arrow keys. They show estimated beats over 12 seconds, Earth's speed through an orbit, historical population and lunar illumination.
+- Enter a date from 1900 onward. Add the local birth time and the time zone at birth for more precise results. Open **Birth sky** and choose a city or coordinates for local rise and set times. A city uses its own time zone. Manual coordinates use the time zone from the birth profile.
+- Scroll, use the arrow keys, or open **Chapters**. Drag the models to rotate them. Open the caption for a full-screen view with zoom, reset and pause controls. In the solar system chapter, tap a planet to see its orbital age. The motion control respects the reduced motion preference. Devices without WebGL2 get stills of the 3D scenes. The detailed Earth view also supports a software globe.
+- Inspect the charts using touch, a pointer or the arrow keys. Expand a chart to step through individual values and see the sample range. They show estimated beats over 12 seconds, Earth's speed through an orbit, historical population and lunar illumination.
 - Open the dashboard for timelines, the planet explorer, adjustable rates, weekly calendar, steps import and CSV download. Classic retains the older dashboard and its illustrative assumptions for legacy links.
 - Headlines use locally installed SF Pro Display Bold when available. System fonts and bundled Inter provide fallback typography. The generated landscape is decorative. The hourglass and chapter illustrations are 3D interpretations. Object sizes, separations and playback speed may be exaggerated for readability.
 
@@ -24,6 +24,8 @@ npm run standalone
 - Open `standalone.html` directly for the single-file version. Everything except Earth Now refresh and external references works offline.
 - `npm run test:all` runs the calculation tests, rebuilds, then runs the reader, rendering and dashboard tests. Browser tests use Playwright Core with a temporary local server under `/llfe/`. Set `CHANNEL=msedge` to use Edge or `SITE` to test a hosted build.
 - `npm run posters` renders fallback stills in Chrome and rebuilds both outputs. The animated red blood cells in `data/blood.glb` can be regenerated using `blender --background --factory-startup --python art/blood.py` with Blender 4.5.
+- `npm run test:motion` measures WebGL frame submissions in Chrome across all 15 scenes. It logs frame timing and long tasks after date submission, then checks that pausing stops rendering. Set `PHONE=1` for a touch viewport at pixel ratio 2. These are device-specific measurements. They exclude startup and cannot measure physical display scanout.
+- The renderer follows browser refresh, reduces resolution under sustained load and keeps adjacent frames during scroll. The GPU lighting cubemap is baked ahead of time. Run `node art/light.mjs` after changing the studio lights, then rebuild the posters.
 - With Graphify installed, `npm run graph` updates the dependency graph and report under `src/graphify-out/`.
 
 | Source | Purpose |
@@ -39,7 +41,7 @@ npm run standalone
 ## Data and limits
 
 - The annual global estimates in `data/world.json` come from World Bank World Development Indicators. The app shows the year of each observation and leaves missing observations unavailable. The four series are [population](https://data.worldbank.org/indicator/SP.POP.TOTL), [urban population share](https://data.worldbank.org/indicator/SP.URB.TOTL.IN.ZS), [internet use](https://data.worldbank.org/indicator/IT.NET.USER.ZS) and [life expectancy at birth](https://data.worldbank.org/indicator/SP.DYN.LE00.IN). These are population statistics. They cannot predict an individual's lifespan.
-- Rise and set estimates assume sea level and an unobstructed horizon. Use coordinates and a time zone for the same place. The reference test checks four events against the [US Naval Observatory for New Delhi on 8 April 2024](https://aa.usno.navy.mil/api/rstt/oneday?date=2024-04-08&coords=28.6139,77.2090&tz=5.5). The listed eclipses are global events and may be invisible locally. NASA history milestones use calendar dates.
+- Rise and set estimates assume sea level and an unobstructed horizon. For manual coordinates, select a matching birth time zone. The reference test checks four events against the [US Naval Observatory for New Delhi on 8 April 2024](https://aa.usno.navy.mil/api/rstt/oneday?date=2024-04-08&coords=28.6139,77.2090&tz=5.5). The listed eclipses are global events and may be invisible locally. NASA history milestones use calendar dates.
 
 - Calendar age uses the time zone at birth. The browser supplies the time-zone rules. Elapsed time uses the device clock and ignores leap seconds. An empty time assumes local noon with roughly 12 hours of uncertainty. February 29 is observed on February 28 in shorter years.
 - Heartbeats, breaths and sleep are constant-rate examples. The sample heart and breathing rates fall within adult resting ranges listed by [MedlinePlus](https://medlineplus.gov/ency/article/002341.htm). The app does not infer actual medical history.

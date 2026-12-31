@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync, mkdirSync, copyFileSync, existsSync } from 'node:fs';
 import { build } from 'esbuild';
+import { createHash } from 'node:crypto';
 const read = (file) => readFileSync(file, 'utf8');
 const lib = (name) => 'node_modules/' + name + '/';
 const credits =
@@ -35,14 +36,14 @@ const { outputFiles } = await build({
   write: false,
   target: 'es2022',
   legalComments: 'none',
-  loader: { '.jpg': 'dataurl', '.glb': 'binary' },
+  loader: { '.png': 'dataurl', '.jpg': 'dataurl', '.glb': 'binary' },
   plugins: portable
     ? []
     : [
         {
           name: 'static-maps',
           setup(ctx) {
-            ctx.onLoad({ filter: /\.jpg$/ }, (args) => ({
+            ctx.onLoad({ filter: /\.(jpg|png)$/ }, (args) => ({
               contents: 'export default "./data/' + args.path.split(/[\\/]/).pop() + '"',
               loader: 'js',
             }));
@@ -60,6 +61,7 @@ if (portable) {
   writeFileSync('standalone.html', page + '\n<!--\n' + credits.replaceAll('--', '—') + '\n-->\n');
   console.log('Built standalone.html');
 } else {
+  const revision = createHash('sha256').update(script).digest('hex').slice(0, 12);
   mkdirSync('assets', { recursive: true });
   copyFileSync(fontPath, 'assets/inter.woff2');
   writeFileSync('assets/life.js', script);
@@ -71,7 +73,7 @@ if (portable) {
     if (location.hash==='#classic'||new URLSearchParams(location.search).has('d')) {
       document.write('<script src="./assets/classic.js"><\\/script>');
     }
-    </script><script src="./assets/life.js"></script>`,
+    </script><script src="./assets/life.js?v=${revision}"></script>`,
   );
   writeFileSync('index.html', page);
   console.log('Built index.html and assets');

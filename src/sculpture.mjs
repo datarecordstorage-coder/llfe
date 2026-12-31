@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { vertex, fragment, control, animate, id } from './scene.mjs';
+import atlas from '../data/light.png';
+import { vertex, fragment, control, animate, resolution, id } from './scene.mjs';
 import { planets, position, DAY, sunlight } from './model.mjs';
 import cells from '../data/blood.glb';
 import earthMap from '../data/day.jpg';
@@ -14,11 +14,45 @@ const PI = Math.PI,
   V = T.Vector3;
 const sphere = new T.SphereGeometry(1, 72, 48);
 const dot = new T.SphereGeometry(1, 12, 9);
-const loader = new T.TextureLoader(),
+const loader = new T.ImageLoader(),
   textures = new Map();
+let texturesChanged = () => {};
 function texture(url) {
   if (textures.has(url)) return textures.get(url);
-  const t = loader.load(url);
+  const t = new T.Texture();
+  // Decode off the main thread. Keep the high-resolution source for the large dashboard globe.
+  const load = async () => {
+    if (typeof createImageBitmap !== 'function') throw Error('Use image decoder');
+    const response = await fetch(url);
+    if (!response.ok) throw Error('Texture unavailable');
+    const blob = await response.blob();
+    const size = url === lights ? { resizeWidth: 2048, resizeHeight: 1024, resizeQuality: 'high' } : {};
+    const bitmap = await createImageBitmap(blob, {
+      imageOrientation: 'flipY',
+      colorSpaceConversion: 'none',
+      ...size,
+    });
+    t.flipY = false;
+    t.image = bitmap;
+  };
+  const done = () => {
+    t.needsUpdate = true;
+    texturesChanged(t);
+  };
+  load().then(done, () =>
+    loader.load(
+      url,
+      (image) => {
+        t.image = image;
+        done();
+      },
+      undefined,
+      () => {
+        t.userData.failed = true;
+        texturesChanged();
+      },
+    ),
+  );
   t.anisotropy = 4;
   t.wrapS = T.RepeatWrapping;
   textures.set(url, t);
@@ -125,27 +159,32 @@ function moon(g, f, r = 1, x = 0) {
 }
 function blood(g) {
   let mixer;
-  new GLTFLoader().parse(
-    cells.buffer.slice(cells.byteOffset, cells.byteOffset + cells.byteLength),
-    '',
-    (obj) => {
-      const m = new T.MeshPhysicalMaterial({
-        color: 0xa8001d,
-        roughness: 0.55,
-        clearcoat: 0.13,
-        clearcoatRoughness: 0.33,
-        sheen: 0.28,
-        sheenColor: 0xe65058,
-      });
-      obj.scene.traverse((o) => {
-        if (o.isMesh) o.material = m;
-      });
-      obj.scene.scale.setScalar(0.77);
-      g.add(obj.scene);
-      mixer = new T.AnimationMixer(obj.scene);
-      for (const a of obj.animations) mixer.clipAction(a).play();
-    },
+  const ready = new Promise((resolve) =>
+    new GLTFLoader().parse(
+      cells.buffer.slice(cells.byteOffset, cells.byteOffset + cells.byteLength),
+      '',
+      (obj) => {
+        const m = new T.MeshPhysicalMaterial({
+          color: 0xa8001d,
+          roughness: 0.55,
+          clearcoat: 0.13,
+          clearcoatRoughness: 0.33,
+          sheen: 0.28,
+          sheenColor: 0xe65058,
+        });
+        obj.scene.traverse((o) => {
+          if (o.isMesh) o.material = m;
+        });
+        obj.scene.scale.setScalar(0.77);
+        g.add(obj.scene);
+        mixer = new T.AnimationMixer(obj.scene);
+        for (const a of obj.animations) mixer.clipAction(a).play();
+        resolve();
+      },
+      resolve,
+    ),
   );
+  g.userData.ready = ready;
   makeDust(g, 260, 0xda3854, 1.42);
   return (t, v) => {
     mixer?.setTime(t);
@@ -237,36 +276,72 @@ function planetary(g, all, f) {
         new T.ShaderMaterial({
           vertexShader: vertex,
           fragmentShader: `
-          varying vec2 vUv;varying vec3 normalV;uniform vec3 tint;uniform float giant;
+          varying vec2 vUv;varying vec3 normalV;uniform vec3 tint,lightDir;uniform float giant;
           void main(){
-            float band=sin(vUv.y*82.+sin(vUv.x*35.)*.31)+.57*cos(vUv.y*189.+sin(vUv.x*15.));
-            float lit=dot(normalize(normalV),normalize(vec3(-.7,.48,.56)));
+            float lat=vUv.y*62.+sin(vUv.x*31.4159)*.28;
+            float band=sin(lat)+.44*cos(2.3*lat+sin(vUv.x*18.85));
+            vec3 n=normalize(normalV);
+            float lit=dot(n,normalize(lightDir+vec3(0.,0.,.38)));
             vec3 rgb=pow(tint,vec3(.4545))*(.94+band*.12*giant);
-            gl_FragColor=vec4(rgb*(.21+.92*sqrt(max(.0,lit)))+vec3(.008,.021,.046),1.);
+            gl_FragColor=vec4(rgb*(.38+.77*sqrt(max(.0,lit)))+vec3(.035,.06,.10)*pow(1.-max(0.,n.z),1.6),1.);
           }`,
           uniforms: {
+            lightDir: { value: new V(0, 0, 1) },
             tint: { value: new T.Color(p.color) },
             giant: { value: i === 4 || i === 5 ? 1 : 0.23 },
           },
         }),
       );
-      if (i === 5) hoop(planet, 1.44, 0.155, paint(0xd5ab70), 1.05, 0.1);
+      if (i === 5) {
+        for (const [a, b, c] of [
+          [1.21, 1.51, 0xebce9e],
+          [1.54, 1.81, 0xb6996b],
+          [1.84, 1.92, 0xf8e4c1],
+        ]) {
+          const disk = new T.Mesh(
+            new T.RingGeometry(a, b, 96),
+            new T.MeshBasicMaterial({
+              color: c,
+              transparent: true,
+              opacity: 0.82,
+              side: T.DoubleSide,
+              depthWrite: false,
+            }),
+          );
+          planet.add(disk);
+          disk.rotation.x = PI / 2;
+        }
+      }
     }
     markers.push({ i, r, mesh, path });
   }
-  const angle = f.start;
+  if (all) g.userData.planets = markers;
+  const angle = f.start,
+    rotation = new T.Quaternion();
+  const incident = new V();
+  let lastEpoch;
   return (t, v) => {
     const epoch = all ? (v.present ? v.now : angle) : angle + (v.now - angle) * v.path;
+    g.rotation.y = 0.135 * Math.sin(t * 0.29);
+    root.getWorldQuaternion(rotation);
     for (const { i, r, mesh, path } of markers) {
-      const a = position(planets[i].name, epoch);
-      mesh.position.set(a.x, a.z, -a.y).multiplyScalar(r / a.au);
+      if (lastEpoch !== epoch) {
+        const a = position(planets[i].name, epoch);
+        mesh.position.set(a.x, a.z, -a.y).multiplyScalar(r / a.au);
+      }
       if (i === 2) {
         mesh.children[0].rotation.y = t * 0.23;
         mesh.children[0].material.uniforms.incoming.value
           .copy(mesh.position)
           .negate()
           .normalize()
-          .applyQuaternion(root.getWorldQuaternion(new T.Quaternion()));
+          .applyQuaternion(rotation);
+      } else {
+        const body = mesh.children[0];
+        body.rotation.set([0.001, 0.046, 0, 0.44, 0.055, 0.466, 1.43, 0.49][i], t * 0.07, 0);
+        body.material.uniforms.lightDir.value.copy(
+          incident.copy(mesh.position).negate().normalize().applyQuaternion(rotation),
+        );
       }
       if (chosen !== v.planet) {
         path.material.color.set(all && v.planet === i ? 0xd17c19 : 0x46648c);
@@ -276,7 +351,7 @@ function planetary(g, all, f) {
       }
     }
     chosen = v.planet;
-    g.rotation.y = 0.135 * Math.sin(t * 0.29);
+    lastEpoch = epoch;
   };
 }
 function neuron(g) {
@@ -300,6 +375,7 @@ function neuron(g) {
       vertices.push(last);
     }
     const curve = new T.CatmullRomCurve3(vertices);
+    curve.arcLengthDivisions = 48;
     const tube = new T.TubeGeometry(curve, 15, 0.004 * depth ** 1.61, 6);
     strands.push(tube);
     if (depth >= 2 && random() < 0.65) light.push([ball(g, 0.018, pulse), curve, random()]);
@@ -387,6 +463,8 @@ function weeks(g) {
     dots.setMatrixAt(i, matrix);
   }
   dots.instanceMatrix.needsUpdate = true;
+  // Compile with the instance color attribute present, even before the first date arrives.
+  dots.setColorAt(0, rgb);
   g.add(dots);
   return (t, d) => {
     if (d.weeks !== shown) {
@@ -424,7 +502,7 @@ function celestial(g, page) {
     hours.add(rod(nest, [0, 0, 0.02], [0, 0.49, 0.02], 0.034, ink));
     ball(nest, 0.065, mat, 0, 0, 0.09);
     return (t, d) => {
-      const s = d.now / 1000;
+      const s = ((d.wallClock || d.now) % 43200000) / 1000;
       second.rotation.z = (-s * tau) / 60;
       minutes.rotation.z = (-s * tau) / 3600;
       hours.rotation.z = (-s * tau) / 43200;
@@ -450,13 +528,23 @@ function future(g) {
     leaves = [],
     wood = paint(0x785231, 0.14, 0.5),
     leaf = paint(0x3b9567, 0.13, 0.4);
-  const twigs = [];
+  // One trunk, four limbs, then four levels of three-way branching.
+  const twigs = new T.InstancedMesh(
+    new T.CylinderGeometry(0.83, 1, 1, 10),
+    wood,
+    1 + 4 * (1 + 3 + 9 + 27 + 81),
+  );
+  const branch = new T.Object3D(),
+    up = new V(0, 1, 0);
+  let next = 0;
   function sprout(a, dir, h, depth) {
     const b = a.clone().addScaledVector(dir, h);
-    const m = rod(g, a.toArray(), b.toArray(), 0.003 * depth ** 1.58, wood);
-    m.updateMatrix();
-    twigs.push(m.geometry.applyMatrix4(m.matrix));
-    g.remove(m);
+    const r = 0.003 * depth ** 1.58;
+    branch.position.copy(a).lerp(b, 0.5);
+    branch.quaternion.setFromUnitVectors(up, dir);
+    branch.scale.set(r, h, r);
+    branch.updateMatrix();
+    twigs.setMatrixAt(next++, branch.matrix);
     if (depth === 1) {
       for (let i = 0; i < 5; i++)
         leaves.push([
@@ -476,8 +564,8 @@ function future(g) {
     }
   }
   sprout(new V(0, -1.07, 0), new V(0, 1, 0), 0.63, 6);
-  add(g, new T.Mesh(mergeGeometries(twigs), wood));
-  twigs.forEach((t) => t.dispose());
+  twigs.count = next;
+  g.add(twigs);
   const m = new T.InstancedMesh(dot, leaf, leaves.length),
     col = new T.Color(),
     matrix = new T.Matrix4();
@@ -497,134 +585,309 @@ function future(g) {
   };
 }
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+function buildModel(i, data) {
+  const model = new T.Group();
+  let run;
+  if (i === 1 || i === 7) run = globe(model, i === 1 ? data.start : data.now, i === 7);
+  if (i === 2) run = blood(model);
+  if (i === 3) {
+    model.scale.setScalar(0.796);
+    run = helix(model);
+  }
+  if (i === 4 || i === 5) run = planetary(model, i === 5, data);
+  if (i === 6) {
+    model.scale.setScalar(0.84);
+    run = neuron(model);
+  }
+  if (i === 8) {
+    moon(model, data.sky);
+    run = (t) => {
+      model.rotation.y = 0.08 * Math.sin(t * 0.4);
+    };
+  }
+  if (i === 9) run = webb(model);
+  if (i === 10 || i === 14) run = celestial(model, i);
+  if (i === 11) {
+    model.scale.setScalar(0.82);
+    run = weeks(model);
+  }
+  if (i === 12) run = future(model);
+  if (i === 13) {
+    moon(model, data.sky, 0.63, -0.57).position.y = 0.27;
+    const m = moon(model, data.second || data.sky, 0.5, 0.61);
+    m.position.y = -0.33;
+    run = (t) => (model.rotation.z = 0.085 * Math.sin(t * 0.51));
+  }
+  return { model, run };
+}
+
+// A single live WebGL canvas follows the reader. Neighboring chapters keep GPU-copied
+// frames of their own models so a swipe can show two different scenes at once.
 export function gallery(motion) {
-  let renderer,
-    pmrem,
-    env,
-    stage,
-    model,
-    run,
-    active = 0,
-    lastSize = '',
-    time = 0,
-    frame,
-    pausedAt = null;
+  const canvas = document.createElement('canvas');
+  canvas.dataset.live = 'true';
+  canvas.setAttribute('aria-hidden', 'true');
+  const s = { pitch: 0, yaw: 0, zoom: 1, min: 0.58, max: 2.15 };
+  const quality = resolution(() => Math.min(devicePixelRatio, 1.72));
   const camera = new T.PerspectiveCamera(34, 1, 0.1, 40);
-  const scene = new T.Scene();
+  const scene = new T.Scene(),
+    cache = new Map();
   scene.add(new T.HemisphereLight(0xfff9ef, 0xc5d5ff, 1.32));
   add(scene, new T.DirectionalLight(0xffefe4, 2), -3, 4, 3);
   add(scene, new T.DirectionalLight(0xadcfff, 1.8), 2.2, 1, -2);
   const root = add(scene, new T.Group());
-  const canvas = document.createElement('canvas');
-  const s = { pitch: 0, yaw: 0, zoom: 1, min: 0.58, max: 2.15 };
-  control(canvas, s, () => {});
-  function clear() {
-    if (!model) return;
-    const geometries = new Set(),
-      materials = new Set();
-    model.traverse((o) => {
-      if (o.geometry && o.geometry !== sphere && o.geometry !== dot) geometries.add(o.geometry);
-      if (o.material) materials.add(o.material);
-      if (o.isInstancedMesh) o.dispose();
-    });
-    root.remove(model);
-    geometries.forEach((o) => o.dispose());
-    materials.forEach((o) => o.dispose());
-    run = null;
-    model = null;
+  let renderer,
+    failed = false,
+    current = null,
+    frame,
+    wake = () => {},
+    size = '',
+    generation = 0;
+  const redraw = (texture) => {
+    if (texture?.isTexture) renderer.initTexture(texture);
+    generation++;
+    if (current) wake();
+    renderPage.onready?.();
+  };
+  texturesChanged = redraw;
+  const zoom = control(canvas, s, () => wake());
+  const point = new V();
+  function screenPosition(marker) {
+    const p = marker.mesh.getWorldPosition(point).project(camera);
+    return [(p.x + 1) * 0.5 * canvas.clientWidth, (1 - p.y) * 0.5 * canvas.clientHeight];
   }
-  function draw(dt) {
-    if (!active || !stage.clientWidth || !renderer) return;
-    const w = stage.clientWidth,
-      h = stage.clientHeight,
-      key = w + 'x' + h;
-    if (lastSize !== key) {
-      lastSize = key;
-      renderer.setPixelRatio(Math.min(1.72, devicePixelRatio));
-      renderer.setSize(w, h, false);
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
+  s.pick = (e) => {
+    if (!current?.model.userData.planets) return;
+    const box = canvas.getBoundingClientRect();
+    let best = -1,
+      limit = Math.max(23, box.width * 0.038);
+    for (const marker of current.model.userData.planets) {
+      const [x, y] = screenPosition(marker),
+        d = Math.hypot(e.clientX - box.left - x, e.clientY - box.top - y);
+      if (d < limit) {
+        best = marker.i;
+        limit = d;
+      }
     }
-    if (motion()) time += dt;
-    camera.position.z = Math.max(4.38, 4.56 / camera.aspect) / s.zoom;
-    root.rotation.set(s.pitch, s.yaw, 0, 'XYZ');
-    run?.(time, frame);
-    renderer.render(scene, camera);
+    if (best >= 0) renderPage.onplanet?.(best);
+  };
+  function init() {
+    if (renderer || failed) return;
+    try {
+      renderer = new T.WebGLRenderer({
+        canvas,
+        alpha: true,
+        antialias: true,
+        powerPreference: 'high-performance',
+      });
+    } catch {
+      failed = true;
+      return;
+    }
+    new T.ImageLoader().load(atlas, (image) => {
+      const width = image.width / 6,
+        levels = [];
+      let y = 0;
+      for (let n = width; n >= 4; n >>= 1) {
+        const faces = [];
+        for (let side = 0; side < 6; side++) {
+          const face = document.createElement('canvas');
+          face.width = face.height = n;
+          face
+            .getContext('2d')
+            .drawImage(
+              image,
+              side * Math.max(8, n),
+              n === 4 ? y - 8 : y,
+              Math.max(8, n),
+              Math.max(8, n),
+              0,
+              0,
+              n,
+              n,
+            );
+          faces.push(face);
+        }
+        levels.push({ image: faces, width, height: width });
+        y += n;
+      }
+      const env = new T.CubeTexture(levels[0].image);
+      env.mipmaps = levels.slice(1);
+      env.generateMipmaps = false;
+      env.isPMREMTexture = true;
+      env.needsUpdate = true;
+      scene.environment = env;
+      scene.environmentIntensity = 0.53 * 8;
+      redraw();
+    });
+    wake = animate(canvas, draw, () => !!current && motion());
   }
-  return function renderPage(i, data) {
-    frame = data;
-    if (i === active && stage?.dataset.key === data.key) return;
-    active = i;
-    clear();
-    canvas.remove();
-    if (!i) return;
-    stage = id('exhibit-' + i);
-    stage.dataset.key = data.key;
+  function release(entry) {
+    entry.preview?.remove();
+    const resources = new Set();
+    entry.model.traverse((o) => {
+      if (o.geometry && o.geometry !== sphere && o.geometry !== dot) resources.add(o.geometry);
+      if (o.material) resources.add(o.material);
+      if (o.isInstancedMesh) resources.add(o);
+    });
+    entry.model.removeFromParent();
+    for (const r of resources) r.dispose();
+    cache.delete(entry.i);
+  }
+  function get(i, data) {
+    const key = i === 13 ? data.key : data.start;
+    let entry = cache.get(i);
+    if (entry?.key === key) return entry;
+    if (entry) release(entry);
+    const stage = id('exhibit-' + i);
     stage.onkeydown = (e) => {
       if (e.key.startsWith('Arrow') || ['-', '+', '='].includes(e.key)) {
         e.preventDefault();
         canvas.dispatchEvent(new KeyboardEvent('keydown', { key: e.key }));
       }
     };
-    if (!renderer) {
-      try {
-        renderer = new T.WebGLRenderer({
-          canvas,
-          alpha: true,
-          antialias: true,
-          powerPreference: 'low-power',
-        });
-        pmrem = new T.PMREMGenerator(renderer);
-        const envRoom = new RoomEnvironment();
-        env = pmrem.fromScene(envRoom, 0.045);
-        scene.environment = env.texture;
-        envRoom.dispose();
-        pmrem.dispose();
-        scene.environmentIntensity = 0.53;
-        animate(canvas, draw);
-      } catch (e) {
-        stage.classList.add('no-gl');
-        stage.setAttribute('aria-label', 'Illustration only. 3D is unavailable on this device.');
-        stage.querySelector('.figure-note').textContent = 'Sample illustration · 3D unavailable';
-        return;
+    entry = { ...buildModel(i, data), i, key, stage, time: 0, pose: { pitch: 0, yaw: 0, zoom: 1 } };
+    cache.set(i, entry);
+    entry.model.userData.ready?.then(() => {
+      if (current === entry) wake();
+    });
+    return entry;
+  }
+  function paint(entry, data, aspect, pose) {
+    const { model, run, time } = entry;
+    if (root.children[0] !== model) {
+      root.clear();
+      root.add(model);
+    }
+    const z = Math.max(4.38, 4.56 / aspect) / pose.zoom;
+    if (camera.aspect !== aspect) {
+      camera.aspect = aspect;
+      camera.updateProjectionMatrix();
+    }
+    camera.position.z = z;
+    root.rotation.set(pose.pitch, pose.yaw, 0, 'XYZ');
+    run?.(time, data);
+    renderer.render(scene, camera);
+  }
+  function draw(dt) {
+    if (!current || !renderer) return;
+    const { stage } = current,
+      w = stage.clientWidth,
+      h = stage.clientHeight;
+    if (!w || !h) return;
+    const q = quality(w, h, dt),
+      key = w + 'x' + h + '@' + q;
+    if (size !== key) {
+      renderer.setDrawingBufferSize(w, h, q);
+      size = key;
+    }
+    if (motion()) current.time += dt;
+    if (current.i === 10 && motion()) frame.wallClock = Date.now();
+    paint(current, frame, w / h, s);
+    if (current.i === 5) {
+      const marker = current.model.userData.planets[frame.planet];
+      const [x, y] = screenPosition(marker);
+      const tag = id('planet-tag');
+      tag.style.transform =
+        'translate3d(' +
+        Math.max(44, Math.min(w - 44, x)) +
+        'px,' +
+        Math.max(20, y - Math.min(w, h) * 0.072) +
+        'px,0) translate(-50%,-100%)';
+    }
+  }
+  function freeze(entry, data) {
+    const { stage, pose } = entry;
+    if (!stage.clientWidth || !stage.clientHeight) return;
+    const aspect = stage.clientWidth / stage.clientHeight;
+    if (!current) {
+      renderer.setDrawingBufferSize(stage.clientWidth, stage.clientHeight, Math.min(devicePixelRatio, 1.4));
+      size = '';
+    }
+    paint(entry, data, aspect, pose);
+    const pic = (entry.preview ??= document.createElement('canvas'));
+    pic.className = 'held-frame';
+    pic.setAttribute('aria-hidden', 'true');
+    pic.width = Math.min(960, canvas.width);
+    pic.height = Math.min(960, Math.round(pic.width / aspect));
+    pic.getContext('2d').drawImage(canvas, 0, 0, pic.width, pic.height);
+    stage.prepend(pic);
+    entry.version = generation;
+  }
+  function renderPage(i, data) {
+    if (i) init();
+    if (failed && i) {
+      const stage = id('exhibit-' + i);
+      stage.classList.add('no-gl');
+      stage.setAttribute('aria-label', 'Sample illustration. 3D is unavailable on this device.');
+      const note = stage.querySelector('.figure-note');
+      note.textContent = 'Sample illustration · 3D unavailable';
+      note.removeAttribute('aria-label');
+      note.disabled = true;
+      return;
+    }
+    const controls = [data.path, data.planet, data.present, data.future, data.weeks, data.bpm].join('|');
+    if (current && i === current.i && current.key === (i === 13 ? data.key : data.start)) {
+      frame = data;
+      if (current.controls !== controls) {
+        current.controls = controls;
+        wake();
       }
+      return;
     }
-    canvas.setAttribute('aria-hidden', 'true');
-    stage.prepend(canvas);
-    s.pitch = s.yaw = 0;
-    s.zoom = 1;
-    time = 0;
-    model = add(root, new T.Group());
-    if (i === 1 || i === 7) run = globe(model, i === 1 ? data.start : data.now, i === 7);
-    if (i === 2) run = blood(model);
-    if (i === 3) {
-      model.scale.setScalar(0.796);
-      run = helix(model);
+    if (current) {
+      current.pose = { yaw: s.yaw, pitch: s.pitch, zoom: s.zoom };
+      if (Math.abs(i - current.i) === 1 && (current.i === 13 ? frame.key : frame.start) === current.key)
+        freeze(current, frame);
     }
-    if (i === 4 || i === 5) run = planetary(model, i === 5, data);
-    if (i === 6) {
-      model.scale.setScalar(0.84);
-      run = neuron(model);
+    frame = data;
+    current = null;
+    for (const entry of [...cache.values()]) {
+      if (Math.abs(entry.i - i) > 2 || entry.key !== (entry.i === 13 ? data.key : data.start)) release(entry);
     }
-    if (i === 8) {
-      moon(model, data.sky);
-      run = (t) => {
-        model.rotation.y = 0.08 * Math.sin(t * 0.4);
-      };
+    if (!i) {
+      canvas.remove();
+      return;
     }
-    if (i === 9) run = webb(model);
-    if (i === 10 || i === 14) run = celestial(model, i);
-    if (i === 11) {
-      model.scale.setScalar(0.82);
-      run = weeks(model);
-    }
-    if (i === 12) run = future(model);
-    if (i === 13) {
-      moon(model, data.sky, 0.63, -0.57).position.y = 0.27;
-      const m = moon(model, data.second || data.sky, 0.5, 0.61);
-      m.position.y = -0.33;
-      run = (t) => (model.rotation.z = 0.085 * Math.sin(t * 0.51));
-    }
+    current = get(i, data);
+    current.controls = controls;
+    current.preview?.remove();
+    Object.assign(s, current.pose);
+    current.stage.prepend(canvas);
     draw(0);
+    wake();
+  }
+  renderPage.preview = async (i, data) => {
+    if (failed || i === current?.i || !i) return;
+    init();
+    if (failed) return;
+    const entry = get(i, data);
+    if (entry.preview?.isConnected && entry.version === generation) return;
+    if (entry.pending) return;
+    entry.pending = true;
+    try {
+      if (entry.model.userData.ready) await entry.model.userData.ready;
+      if (entry !== cache.get(i) || entry === current) return;
+      await renderer.compileAsync(entry.model, camera, scene);
+      // Do not upload buffers and copy the preview in the program-link completion task.
+      await new Promise((resolve) => {
+        if (window.requestIdleCallback) requestIdleCallback(resolve, { timeout: 90 });
+        else requestAnimationFrame(resolve);
+      });
+      if (entry !== cache.get(i) || entry === current || Math.abs((current?.i || 0) - i) > 1) return;
+      if (entry.version === generation && entry.preview?.isConnected) return;
+      freeze(entry, data);
+      if (current) draw(0);
+    } finally {
+      entry.pending = false;
+    }
   };
+  renderPage.wake = () => wake();
+  renderPage.zoom = zoom;
+  renderPage.reset = () => {
+    s.zoom = 1;
+    s.yaw = s.pitch = 0;
+    wake();
+  };
+  return renderPage;
 }

@@ -28,7 +28,7 @@
           </svg>
         </div>
         <h1 aria-label="Life Engine"><span aria-hidden="true">Life</span><span aria-hidden="true">Engine</span></h1>
-        <div id="clock-piece" aria-label="Three-dimensional hourglass. Drag to rotate." role="group" tabindex="0"></div>
+        <div id="clock-piece" class="still-clock" aria-label="Three-dimensional hourglass. Drag to rotate." role="group" tabindex="0"></div>
       </div>
       <div id="beginning">
         <p>Your story began on</p>
@@ -54,6 +54,17 @@
   </div>
 </div>
 <button id="to-story" class="secondary"><i data-i="ArrowLeft"></i> Back to story</button>
+<dialog id="viewer" aria-labelledby="viewer-name">
+  <div class="between"><div><h2 id="viewer-name"></h2><p id="viewer-hint"></p></div><button type="button" class="circle" id="viewer-close" autofocus aria-label="Close 3D view"><i data-i="X"></i></button></div>
+  <div id="viewer-stage"></div>
+  <div id="viewer-facts"></div>
+  <div id="viewer-actions">
+    <button type="button" class="circle" id="viewer-out" aria-label="Zoom out"><i data-i="Minus"></i></button>
+    <button type="button" class="circle" id="viewer-home" aria-label="Reset view"><i data-i="RotateCcw"></i></button>
+    <button type="button" class="circle" id="viewer-in" aria-label="Zoom in"><i data-i="Plus"></i></button>
+    <button type="button" class="circle" id="viewer-play" aria-label="Pause motion"></button>
+  </div>
+</dialog>
 <dialog id="contents" aria-label="All chapters">
   <div class="between"><h2>Chapters</h2><button class="circle" id="dismiss" aria-label="Close chapters"><i data-i="X"></i></button></div>
   <p id="index-note"></p>

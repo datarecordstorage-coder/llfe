@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Temporal } from '@js-temporal/polyfill';
-import { parseBirth, sample, speed, age, DAY } from '../src/model.mjs';
+import { parseBirth, sample, speed, age, DAY, orbitDistance } from '../src/model.mjs';
 import { sky, localSky, calendarFacts, worldRows, yearsOnPlanet, birthdays } from '../src/facts.mjs';
 import { trend } from '../src/trends.mjs';
 
@@ -83,4 +83,20 @@ test('A repeated birth time is one hour apart, even at the same wall time', () =
   const b = born('2024-11-03', '01:30', 'America/New_York');
   const later = Temporal.ZonedDateTime.from('2024-11-03T01:30-05:00[America/New_York]');
   assert.equal(age(b, later.epochMilliseconds).span.hours, 1);
+});
+test('Incremental distance cache produces identical results in forward and reverse order', () => {
+  const start = Date.UTC(1900, 0, 1);
+  const warm = orbitDistance(start),
+    sync = orbitDistance(start);
+  while (!warm.warm(at, 2)) {}
+  for (const t of [at, start + 42.8 * DAY, start, at - 1, at + 6 * DAY]) assert.equal(warm(t), sync(t));
+});
+test('A city uses its own civil date and zone including DST changes', () => {
+  const date = Temporal.PlainDate.from('2024-03-10');
+  const ny = localSky(date.toZonedDateTime('America/New_York'), 40.713, -74.006);
+  const local = (t) => Temporal.Instant.fromEpochMilliseconds(t).toZonedDateTimeISO('America/New_York');
+  assert.ok(ny[0] < ny[1]);
+  assert.equal(local(ny[0]).hour, 7);
+  assert.equal(local(ny[0]).toPlainDate().toString(), date.toString());
+  assert.equal(local(ny[0]).offset, '-04:00');
 });

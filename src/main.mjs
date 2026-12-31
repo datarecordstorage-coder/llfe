@@ -82,6 +82,12 @@ function dashboard() {
     profile = p;
     start = birth.epochMilliseconds;
     travel = orbitDistance(start);
+    const job = travel,
+      end = Date.now();
+    function warm() {
+      if (job === travel && !job.warm(end)) setTimeout(warm, 26);
+    }
+    setTimeout(warm, 140);
     current = null;
     text('sample', isDemo() ? 'Sample profile' : 'Born');
     text('born', short(start));
@@ -316,7 +322,7 @@ function dashboard() {
   function seek(t) {
     stop();
     current = t;
-    tick();
+    if (!document.body.classList.contains('reading')) tick();
   }
   for (const key of ['travel', 'ss-time'])
     id(key).oninput = (e) => {
@@ -511,7 +517,7 @@ function dashboard() {
         sleep: +id('sleep').value,
       };
       remember();
-      tick();
+      if (!document.body.classList.contains('reading')) tick();
       modal.close();
       notify('Rates updated.');
     });
@@ -793,12 +799,11 @@ function dashboard() {
       seek(null);
     },
   });
-  tick();
   setInterval(() => {
     if (!document.hidden && !document.body.classList.contains('reading') && current === null) tick();
   }, 1000);
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && current === null) tick();
+    if (!document.hidden && !document.body.classList.contains('reading') && current === null) tick();
   });
 }
 

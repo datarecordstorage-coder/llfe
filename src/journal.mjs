@@ -122,11 +122,11 @@ const pages = names
         <div class="sentence" id="sentence-${i}"></div>
         ${controls[i] || ''}
         <div class="pair" id="pair-${i}"></div>
-        ${[2, 4, 7, 8].includes(i) ? '<div id="curve-' + i + '" class="series-chart"></div>' : ''}
+        ${[2, 4, 7, 8].includes(i) ? '<div class="chart-wrap"><div id="curve-' + i + '" class="series-chart"></div><button class="chart-open" type="button" aria-label="Explore chart" data-trend="' + i + '"><i data-i="Maximize"></i></button></div>' : ''}
         <div class="links"><button class="ink-btn" id="primary-${i}">${buttons[i]}<i data-i="ArrowUpRight"></i></button><button class="minor" id="minor-${i}">${secondaries[i]}</button></div>
       </div>
       <div class="visual" id="exhibit-${i}" role="group" aria-label="${artTitles[i]}. Drag or use arrow keys to rotate." tabindex="0">
-        <div class="celestial-ring"></div><div class="figure-note"><i data-i="Hand"></i>${artTitles[i]}</div>
+        <div class="celestial-ring"></div>${i === 5 ? '<span id="planet-tag"></span>' : ''}<button class="figure-note" type="button" aria-label="Expand 3D view of ${artTitles[i]}"><i data-i="Maximize"></i>${artTitles[i]}</button>
       </div>
     </div>
   </article>`;
@@ -146,14 +146,17 @@ export function journal(api) {
     entry = null;
   const state = { planet: 3, path: 1, present: false, future: 10, second: null };
   const run = () => !paused;
-  timepiece(id('clock-piece'), run);
+  let wakeClock;
+  requestAnimationFrame(() => {
+    wakeClock = timepiece(id('clock-piece'), run);
+  });
   const art = gallery(run);
   book.insertAdjacentHTML('beforeend', pages);
   hydrate(book);
-  const hour = (t) =>
+  const hour = (t, zone = base.p.zone) =>
     new Date(Math.round(t / 60000) * 60000).toLocaleTimeString('en-GB', {
       timeStyle: 'short',
-      timeZone: base.p.zone,
+      timeZone: zone,
     });
   const date = (t) => api.short(t);
 
@@ -169,12 +172,53 @@ export function journal(api) {
     id('motion').replaceChildren(icon(paused ? 'Play' : 'Pause'));
     id('motion').title = paused ? 'Resume motion' : 'Pause motion';
     id('motion').setAttribute('aria-label', id('motion').title);
+    id('viewer-play').setAttribute('aria-label', id('motion').title);
+    id('viewer-play').replaceChildren(icon(paused ? 'Play' : 'Pause'));
   }
   motion();
   pick('motion', () => {
     paused = !paused;
     motion();
+    if (!paused) {
+      wakeClock?.();
+      art.wake();
+    }
   });
+  const viewer = id('viewer');
+  pick('viewer-close', () => viewer.close());
+  pick('viewer-in', () => art.zoom(1.2));
+  pick('viewer-out', () => art.zoom(1 / 1.2));
+  pick('viewer-home', art.reset);
+  pick('viewer-play', () => id('motion').click());
+  for (const el of book.querySelectorAll('.visual')) {
+    const button = el.querySelector('.figure-note');
+    button.onclick = () => {
+      if (viewer.open || el.classList.contains('no-gl')) return;
+      const slot = document.createElement('div');
+      slot.className = 'viewer-slot';
+      slot.style.height = el.clientHeight + 'px';
+      el.replaceWith(slot);
+      id('viewer-stage').append(el);
+      text('viewer-name', artTitles[active]);
+      text(
+        'viewer-hint',
+        (active === 5 ? 'Tap a planet · ' : '') + 'Drag to rotate · Pinch or use + / − to zoom',
+      );
+      html('viewer-facts', id('pair-' + active).innerHTML);
+      viewer.style.setProperty('--wash', palette[active]);
+      viewer.showModal();
+      art.wake();
+      viewer.onclose = () => {
+        slot.replaceWith(el);
+        art.wake();
+        button.focus({ preventScroll: true });
+      };
+    };
+  }
+  art.onplanet = (i) => {
+    id('pick-planet').value = i;
+    id('pick-planet').dispatchEvent(new Event('change'));
+  };
   function setDate(p) {
     const [yr, mo, d] = p?.date.split('-') || ['', '', ''];
     id('yyyy').value = yr;
@@ -218,7 +262,7 @@ export function journal(api) {
       .toZonedDateTimeISO(p.zone)
       .toPlainDate()
       .toString();
-    if (!state.sky) state.sky = sky(start);
+
     if (key !== day) {
       key = day;
       base.calendar = calendarFacts(b, now);
@@ -241,19 +285,21 @@ export function journal(api) {
     });
     Object.assign(base, { p, b, start, now, demo, elapsed, a, s, day });
   }
-  function data() {
+  function data(page = active, preview = false) {
     prepare();
+    if ((page === 8 || page === 13) && !state.sky) state.sky = sky(base.start);
     const { p, b, start, now, a, s, calendar: c, world: w, elapsed } = base;
     const f = state.sky,
       year = b.year;
     const ys = a.span.years;
     const unit = (n, v) => fmt(n) + ' ' + v + (n === 1 ? '' : 's');
     const info = (line, pairs) => {
-      html('sentence-' + active, line);
-      html('pair-' + active, rows(pairs));
+      html('sentence-' + page, line);
+      html('pair-' + page, rows(pairs));
+      if (viewer.open && page === active) html('viewer-facts', rows(pairs));
     };
     const since = elapsed / DAY;
-    switch (active) {
+    switch (page) {
       case 1:
         info(
           `It was a <b>${c.weekday}</b>, day ${b.dayOfYear} of ${year}. ${p.time ? 'Your local birth time was ' + p.time + '.' : 'Using noon in ' + p.zone + ' (about ±12 h).'}`,
@@ -295,6 +341,7 @@ export function journal(api) {
         break;
       }
       case 5: {
+        text('planet-tag', planets[state.planet].name);
         const pl = planets[state.planet],
           t = state.present ? now : start;
         info(
@@ -423,9 +470,119 @@ export function journal(api) {
         );
         break;
     }
-    const graph = id('curve-' + active);
-    if (graph) renderTrend(graph, active, { ...state, year: b.year });
-    art(active, state);
+    const graph = id('curve-' + page);
+    if (graph) renderTrend(graph, page, { ...state, year: b.year, paused });
+    if (preview) art.preview(page, state);
+    else art(page, state);
+  }
+  // Prepare only neighbors. A later navigation supersedes outstanding work.
+  let batch = 0;
+  function stageNearby() {
+    const token = ++batch,
+      index = active;
+    const queue = [index + 1, index - 1].filter((i) => i > 0 && i <= 14);
+    function step() {
+      if (
+        token !== batch ||
+        index !== active ||
+        document.hidden ||
+        !document.body.classList.contains('reading')
+      )
+        return;
+      const next = queue.shift();
+      if (next) data(next, true);
+      if (queue.length) schedule();
+    }
+    function schedule() {
+      if (window.requestIdleCallback) requestIdleCallback(step, { timeout: 300 });
+      else setTimeout(step, 32);
+    }
+    if (!index && !state.start) setTimeout(schedule, 280);
+    else schedule();
+  }
+  art.onready = stageNearby;
+  for (const btn of book.querySelectorAll('[data-trend]')) {
+    btn.onclick = () => {
+      const page = Number(btn.dataset.trend);
+      prepare();
+      const { b, p } = base;
+      const descriptions = {
+        2:
+          'A 12-second example at ' +
+          p.bpm +
+          ' beats per minute. These beats are estimated from your rate setting.',
+        4: 'Earth’s modeled speed around the Sun. Dates after today are projected from the same orbital model.',
+        7: 'Annual population estimates from the World Bank. Your birth year is selected when the series includes it.',
+        8:
+          'Lunar illumination sampled every 12 hours for 30 days from ' +
+          (p.time ? 'your birth time.' : 'local noon on your birth date.'),
+      };
+      api.show(
+        [
+          '',
+          '',
+          'Estimated beats',
+          '',
+          'Earth’s orbital speed',
+          '',
+          '',
+          'World population',
+          'Your first lunar month',
+        ][page],
+        '<div id="big-chart" class="series-chart"></div><div class="plot-controls"><button class="circle" id="plot-less" aria-label="Previous sample"><i data-i="ArrowLeft"></i></button><strong id="plot-reading"></strong><button class="circle" id="plot-more" aria-label="Next sample"><i data-i="ArrowRight"></i></button></div><div id="plot-stats"></div><p class="small">' +
+          descriptions[page] +
+          '</p>',
+      );
+      const plot = id('big-chart');
+      const when = new Intl.DateTimeFormat('en-GB', {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+        timeZone: p.zone,
+      });
+      let min, max;
+      renderTrend(plot, page, { ...state, year: b.year }, (spec, i) => {
+        const values = spec.points;
+        const fmtValue = (n) =>
+          page === 2
+            ? n + ' beats'
+            : page === 4
+              ? n.toFixed(3) + ' km/s'
+              : page === 7
+                ? fmt(n)
+                : n.toFixed(2) + '%';
+        const label = spec.dates
+          ? when.format(spec.dates[i])
+          : spec.years
+            ? spec.years[i][0] + ' · ' + fmtValue(values[i])
+            : spec.label(i);
+        text('plot-reading', label);
+        if (min === undefined) {
+          min = Math.min(...values);
+          max = Math.max(...values);
+          html(
+            'plot-stats',
+            rows([
+              ['Sample minimum', fmtValue(min)],
+              ['Sample maximum', fmtValue(max)],
+            ]),
+          );
+        }
+        id('plot-less').disabled = i === 0;
+        id('plot-more').disabled = i === values.length - 1;
+      });
+      plot.querySelector('.plot-title span').textContent =
+        page === 2
+          ? 'Elapsed time'
+          : page === 7
+            ? 'Annual estimate'
+            : page === 8
+              ? 'Illuminated fraction'
+              : 'Orbital speed';
+      plot.focus({ preventScroll: true });
+      plot.mark(id('curve-' + page).index);
+      pick('plot-less', () => plot.mark(plot.index - 1));
+      pick('plot-more', () => plot.mark(plot.index + 1));
+    };
   }
   function futureTime(now, zone) {
     return Temporal.Instant.fromEpochMilliseconds(now).toZonedDateTimeISO(zone).add({ years: state.future })
@@ -437,28 +594,48 @@ export function journal(api) {
   function showRise() {
     api.show(
       'Sky over your birthplace',
-      `<form id="horizon-form"><p>Choose the nearest city or enter your birthplace coordinates. Use the birth time zone ${base.p.zone} for local times. This uses a sea-level horizon.</p>
-    <label>City<select id="city"><option value="">Manual coordinates</option><option value="28.6139,77.2090">New Delhi</option><option value="19.076,72.878">Mumbai</option><option value="12.972,77.595">Bengaluru</option><option value="22.573,88.364">Kolkata</option><option value="26.912,75.787">Jaipur</option><option value="26.847,80.946">Lucknow</option><option value="25.594,85.138">Patna</option><option value="17.385,78.487">Hyderabad</option><option value="13.083,80.271">Chennai</option><option value="51.507,-.128">London</option><option value="40.713,-74.006">New York</option></select></label>
+      `<form id="horizon-form"><p>Choose a city for its local times. Manual coordinates use ${base.p.zone}. Estimates assume a sea-level horizon.</p>
+    <label>City<select id="city"><option value="">Manual coordinates</option><option value="28.6139,77.2090">New Delhi</option><option value="19.076,72.878">Mumbai</option><option value="12.972,77.595">Bengaluru</option><option value="22.573,88.364">Kolkata</option><option value="26.912,75.787">Jaipur</option><option value="26.847,80.946">Lucknow</option><option value="25.594,85.138">Patna</option><option value="17.385,78.487">Hyderabad</option><option value="13.083,80.271">Chennai</option><option value="51.507,-.128" data-zone="Europe/London">London</option><option value="40.713,-74.006" data-zone="America/New_York">New York</option></select></label>
     <div class="row"><label>Latitude<input type="number" step="any" min="-90" max="90" id="lat" required></label><label>Longitude<input id="lon" type="number" step="any" min="-180" max="180" required></label></div>
     <button class="primary">Calculate for ${date(base.start)}</button><div id="rise-results" role="status"></div></form>`,
     );
-    id('city').onchange = (e) => {
-      const [u = '', v = ''] = e.target.value.split(',');
-      id('lat').value = u;
-      id('lon').value = v;
-    };
-    id('horizon-form').onsubmit = (e) => {
-      e.preventDefault();
-      const results = localSky(base.b, Number(part('lat')), Number(part('lon')));
+    const city = id('city'),
+      form = id('horizon-form');
+    function calculate() {
+      text('rise-results', '');
+      if (!form.checkValidity()) return;
+      const zone = city.value ? city.selectedOptions[0].dataset.zone || 'Asia/Kolkata' : base.p.zone;
+      const localDay = base.b.toPlainDate().toZonedDateTime(zone);
+      const results = localSky(localDay, Number(part('lat')), Number(part('lon')));
       html(
         'rise-results',
-        rows(
-          ['Sunrise', 'Sunset', 'Moonrise', 'Moonset'].map((v, i) => [
-            v,
-            results[i] === null ? 'No crossing' : hour(results[i]),
-          ]),
-        ),
+        '<p class="small">' +
+          zone +
+          ' · ' +
+          base.b.toPlainDate().toString() +
+          '</p>' +
+          rows(
+            ['Sunrise', 'Sunset', 'Moonrise', 'Moonset'].map((label, i) => [
+              label,
+              results[i] === null ? 'No crossing' : hour(results[i], zone),
+            ]),
+          ),
       );
+    }
+    city.onchange = () => {
+      const [u = '', v = ''] = city.value.split(',');
+      id('lat').value = u;
+      id('lon').value = v;
+      calculate();
+    };
+    for (const k of ['lat', 'lon'])
+      id(k).oninput = () => {
+        city.value = '';
+        text('rise-results', '');
+      };
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      calculate();
     };
   }
   function other() {
@@ -703,8 +880,10 @@ export function journal(api) {
     }
     if (i) data();
     else art(0, state);
+    stageNearby();
   }
   function go(i, instant = false) {
+    if (viewer.open) return;
     const target = book.children[i];
     if (!target) return;
     const top = target.offsetTop;

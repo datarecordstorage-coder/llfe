@@ -10,43 +10,50 @@ function viewport(key, s, draw, update) {
   let stale = true,
     w,
     h;
-  const redraw = () => (stale = true);
+  const redraw = () => {
+    stale = true;
+    wake();
+  };
   const zoom = control(el, s, () => {
     s.running = false;
     update?.();
     redraw();
   });
   new ResizeObserver(redraw).observe(el);
-  animate(el, (dt) => {
-    if (!stale && !s.running) return;
-    stale = false;
-    if (w !== el.clientWidth || h !== el.clientHeight) {
-      w = el.clientWidth;
-      h = el.clientHeight;
-      const dpr = Math.min(devicePixelRatio, 2);
-      canvas.width = w * dpr;
-      canvas.height = h * dpr;
-      c.setTransform(dpr, 0, 0, dpr, 0, 0);
-    }
-    c.clearRect(0, 0, w, h);
-    c.save();
-    c.translate(w / 2, h / 2);
-    const a = Math.cos(s.yaw),
-      b = Math.sin(s.yaw),
-      p = Math.cos(s.pitch),
-      q = Math.sin(s.pitch);
-    // Orthogonal camera transform from world space to canvas space.
-    const project = (x, y, z) => {
-      const depth = z * a - x * b;
-      return { x: x * a + z * b, y: y * p - depth * q, z: y * q + depth * p };
-    };
-    for (let i = 0; i < 270; i++) {
-      c.fillStyle = 'rgba(133,165,219,' + (0.08 + (i % 5) / 16) + ')';
-      c.fillRect(Math.sin(i * 346) * w * 0.52, Math.cos(i * 3773) * h * 0.53, 1.2, 1.2);
-    }
-    draw(c, project, w, h, dt);
-    c.restore();
-  });
+  const wake = animate(
+    el,
+    (dt) => {
+      if (!stale && !s.running) return;
+      stale = false;
+      if (w !== el.clientWidth || h !== el.clientHeight) {
+        w = el.clientWidth;
+        h = el.clientHeight;
+        const dpr = Math.min(devicePixelRatio, 2);
+        canvas.width = w * dpr;
+        canvas.height = h * dpr;
+        c.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      c.clearRect(0, 0, w, h);
+      c.save();
+      c.translate(w / 2, h / 2);
+      const a = Math.cos(s.yaw),
+        b = Math.sin(s.yaw),
+        p = Math.cos(s.pitch),
+        q = Math.sin(s.pitch);
+      // Orthogonal camera transform from world space to canvas space.
+      const project = (x, y, z) => {
+        const depth = z * a - x * b;
+        return { x: x * a + z * b, y: y * p - depth * q, z: y * q + depth * p };
+      };
+      for (let i = 0; i < 270; i++) {
+        c.fillStyle = 'rgba(133,165,219,' + (0.08 + (i % 5) / 16) + ')';
+        c.fillRect(Math.sin(i * 346) * w * 0.52, Math.cos(i * 3773) * h * 0.53, 1.2, 1.2);
+      }
+      draw(c, project, w, h, dt);
+      c.restore();
+    },
+    () => s.running,
+  );
   return { redraw, zoom };
 }
 
@@ -75,7 +82,7 @@ export function helix(icon) {
     id('spin').replaceChildren(icon(s.running ? 'Pause' : 'Play'));
     id('spin').setAttribute('aria-label', s.running ? 'Pause helix' : 'Rotate helix');
   };
-  viewport(
+  const dna = viewport(
     'dna',
     s,
     (c, toView, w, h, dt) => {
@@ -138,6 +145,7 @@ export function helix(icon) {
   id('spin').onclick = () => {
     s.running = !s.running;
     toggle();
+    dna.redraw();
   };
 }
 

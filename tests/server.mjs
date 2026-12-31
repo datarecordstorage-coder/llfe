@@ -11,6 +11,7 @@ export async function preview() {
     const type = {
       '.html': 'text/html; charset=utf-8',
       '.js': 'text/javascript',
+      '.png': 'image/png',
       '.webp': 'image/webp',
       '.jpg': 'image/jpeg',
       '.woff2': 'font/woff2',
