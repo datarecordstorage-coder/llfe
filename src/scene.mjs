@@ -43,30 +43,7 @@ export function animate(el, draw, running = () => true) {
   return wake;
 }
 
-// Reduce fill rate only for sustained frame loss. Brief input stalls must not trigger a resize.
-export function resolution(max) {
-  let scale = 1,
-    frames = 0,
-    missed = 0,
-    good = 0;
-  return (w, h, dt = 0) => {
-    if (dt > 0) {
-      frames++;
-      if (dt > 0.023) missed++;
-      if (frames >= 45) {
-        if (missed >= 7) {
-          scale = Math.max(0.65, scale - 0.15);
-          good = 0;
-        } else if (!missed && ++good >= 8) {
-          scale = Math.min(1, scale + 0.05);
-          good = 0;
-        } else if (missed) good = 0;
-        frames = missed = 0;
-      }
-    }
-    return Math.max(0.7, Math.min(max(), Math.sqrt(1250000 / Math.max(1, w * h))) * scale);
-  };
-}
+export { resolution } from './quality.mjs';
 
 export function control(el, s, changed, allowZoom = true) {
   let pointers = new Map(),
@@ -172,6 +149,7 @@ void main(){
 export const fragment = `
 uniform sampler2D land,lights,vapor;
 uniform vec3 incoming;
+uniform float drift;
 varying vec2 vUv;
 varying vec3 normalV;
 void main(){
@@ -182,9 +160,10 @@ void main(){
  vec3 albedo=texture2D(land,vUv).rgb;
  float ocean=smoothstep(.02,.14,albedo.b-albedo.g);
  vec3 ground=mix(albedo*vec3(.76,.92,.96),albedo*vec3(.47,.82,.82)+vec3(.008,.089,.195),ocean);
- float c=texture2D(vapor,vUv).r;
+ vec2 cloudUV=vUv+vec2(drift,0.);
+ float c=texture2D(vapor,cloudUV).r;
  float cloud=smoothstep(.025,.87,c);
- float shade=texture2D(vapor,vUv+vec2(.0016,.0012)).r;
+ float shade=texture2D(vapor,cloudUV+vec2(.0017,.0011)).r;
  ground*=1.-.33*shade*(1.-cloud);
  vec3 diffuse=mix(ground,vec3(.97,.984,1.),cloud*.99);
  vec3 dayCol=(diffuse*(.36+.72*sqrt(max(.0,light)))+vec3(.012,.047,.094))*day;
@@ -198,7 +177,8 @@ void main(){
  float edge=1.-max(0.,n.z);
  vec3 glow=vec3(.16,.46,.81)*pow(edge,2.9)*(.12+day*.84);
  glow+=vec3(.53,.9,1.)*pow(edge,10.)*(.08+day*.88);
- vec3 result=dayCol+nightCol*(1.-day)+glow;
+ vec3 twilight=vec3(.78,.28,.065)*exp(-abs(light)*17.)*(.045+.5*pow(edge,1.8));
+ vec3 result=dayCol+nightCol*(1.-day)+glow+twilight;
  gl_FragColor=vec4(result,1.);
 }`;
 function halo(scene) {
@@ -295,6 +275,7 @@ function worldRenderer(el, wake) {
   const material = new T.ShaderMaterial({
     uniforms: {
       incoming: { value: new T.Vector3() },
+      drift: { value: 0 },
       land: uniform(day),
       lights: uniform(night),
       vapor: uniform(clouds),

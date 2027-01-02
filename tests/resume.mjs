@@ -52,6 +52,11 @@ try {
   }
   const get = (s) => p.innerText(s);
   await chapter(1);
+  const duplicates = await p.evaluate(() => {
+    const ids = [...document.querySelectorAll('[id]')].map((e) => e.id);
+    return ids.filter((value, i) => ids.indexOf(value) !== i);
+  });
+  assert.deepEqual(duplicates, [], 'The reader and dashboard must have unique IDs');
   assert.equal(await get('#birth-week [aria-current] b'), '29');
   assert.equal(await p.evaluate(() => localStorage.getItem('lifeEngine.v2')), null);
   const sample = (chapter = 8) =>
@@ -76,6 +81,17 @@ try {
   assert.ok(Math.abs(june - february) > 500, 'Earth did not reflect the new birth month');
   const restored = await changeMonth('02');
   assert.ok(Math.abs(restored - february) < Math.abs(june - february) / 4, 'Earth lighting was not restored');
+  await p.locator('#page-scrub').press('ArrowRight');
+  await chapter(2);
+  assert.equal(await p.inputValue('#page-scrub'), '2');
+  await jump(11);
+  await p.locator('#week-scan').press('Home');
+  assert.match(await get('#week-scan-label'), /1 · 29 Feb 2000/);
+  await p.locator('#week-scan').press('ArrowRight');
+  assert.match(await get('#week-scan-label'), /2 · 7 Mar 2000/);
+  await p.reload();
+  await chapter(11);
+  assert.equal(await p.inputValue('#week-scan'), '2');
   await jump(5);
   await p.selectOption('#pick-planet', '5');
   await p.tap('#inspect');
@@ -91,11 +107,17 @@ try {
   await jump(7);
   await p.click('#primary-7');
   assert.match(await get('#content'), /0\.56 °C above/);
+  assert.match(await get('#air-reading'), /369\.65 ppm/);
+  await p.tap('#air-next');
+  assert.match(await get('#air-reading'), /Feb 2001/);
+  await p.locator('#air-trend').press('Home');
+  assert.match(await get('#air-reading'), /Feb 1979/);
   await p.tap('#close');
   await jump(9);
   assert.match(await get('#sentence-9'), /first resident crew/);
   await p.tap('#next-flight');
-  assert.match(await get('#sentence-9'), /Huygens/);
+  assert.match(await get('#sentence-9'), /Kalpana-1/);
+  assert.equal(await get('#mission-year'), '2002');
   await p.tap('#primary-9');
   assert.match(await get('#content'), /Peak brightness/);
   await p.tap('#close');

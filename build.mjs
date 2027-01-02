@@ -40,6 +40,17 @@ const clock = (
   })
 ).outputFiles[0].text;
 const clockId = createHash('sha256').update(clock).digest('hex').slice(0, 12);
+const prep = (
+  await build({
+    entryPoints: ['src/prep-worker.mjs'],
+    bundle: true,
+    write: false,
+    minify: true,
+    target: 'es2022',
+    legalComments: 'none',
+  })
+).outputFiles[0].text;
+const prepId = createHash('sha256').update(prep).digest('hex').slice(0, 12);
 const { outputFiles } = await build({
   entryPoints: ['src/main.mjs'],
   minify: true,
@@ -62,6 +73,8 @@ const { outputFiles } = await build({
         },
       ],
   define: {
+    PREP_CODE: portable ? JSON.stringify(prep) : 'null',
+    PREP_URL: JSON.stringify('./assets/prep.js?v=' + prepId),
     CLOCK_CODE: portable ? JSON.stringify(clock) : 'null',
     CLOCK_URL: JSON.stringify('./assets/clock.js?v=' + clockId),
     CLASSIC: portable ? JSON.stringify(legacy) : 'window.__classic',
@@ -81,6 +94,7 @@ if (portable) {
   copyFileSync(fontPath, 'assets/inter.woff2');
   writeFileSync('assets/life.js', script);
   writeFileSync('assets/clock.js', clock);
+  writeFileSync('assets/prep.js', prep);
   writeFileSync('assets/classic.js', 'window.__classic=' + JSON.stringify(legacy));
   writeFileSync('assets/NOTICE.txt', credits);
   page = page.replace(

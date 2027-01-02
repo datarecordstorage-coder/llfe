@@ -1,6 +1,48 @@
 import records from '../data/observations.json' with { type: 'json' };
+import air from '../data/atmosphere.json' with { type: 'json' };
+export const carbonSource = 'https://gml.noaa.gov/ccgg/trends/global.html';
+export function carbon(year, month) {
+  if (!Number.isInteger(year) || !Number.isInteger(month) || month < 1 || month > 12) return null;
+  const pair = air[(year - 1979) * 12 + month - 1];
+  return pair ? { ppm: pair[0] / 100, uncertainty: pair[1] / 100 } : null;
+}
+export function birthMonths(month) {
+  const result = [];
+  for (let year = 1979; year < 1979 + Math.ceil(air.length / 12); year++) {
+    const sample = carbon(year, month);
+    if (sample) result.push({ year, ...sample });
+  }
+  return result;
+}
+const isro = 'https://www.isro.gov.in/Timeline.html';
 const nasa = 'https://www.nasa.gov/specials/timeline/';
 export const missions = [
+  ['1975-04-19', 'India launched its first satellite, Aryabhata', isro],
+  ['1979-06-07', 'Bhaskara was launched for Earth observation', isro],
+  ['1988-03-17', 'India launched its remote sensing satellite IRS-1A', isro],
+  ['1990-06-12', 'INSAT-1D launched', isro],
+  ['1992-07-10', 'INSAT-2A launched', isro],
+  ['1994-10-15', 'IRS-P2 lifted off from Sriharikota', isro],
+  ['2002-09-12', 'India launched the weather satellite Kalpana-1', isro],
+  ['2003-10-17', 'Resourcesat-1 launched', isro],
+  ['2004-09-20', 'India launched EDUSAT for satellite-based education', isro],
+  ['2005-05-05', 'Cartosat-1 and HAMSAT lifted off together', isro],
+  ['2007-01-22', 'India recovered the SRE-1 spacecraft', isro],
+  ['2008-10-22', 'Chandrayaan-1 began its journey to the Moon', isro],
+  ['2009-09-23', 'Oceansat-2 launched', isro],
+  ['2011-10-12', 'Megha-Tropiques launched to observe the tropical atmosphere', isro],
+  ['2013-11-05', 'India launched its Mars Orbiter Mission', isro],
+  [
+    '2014-09-24',
+    'India’s Mars Orbiter entered orbit around Mars',
+    'https://www.isro.gov.in/MarsOrbiterMissionSpacecraft.html',
+  ],
+  ['2019-07-22', 'Chandrayaan-2 lifted off', isro],
+  ['2023-07-14', 'Chandrayaan-3 lifted off for the Moon', isro],
+  ['2023-09-02', 'Aditya-L1 launched to study the Sun', isro],
+  ['2024-01-01', 'India launched XPoSat to study X-ray polarization', isro],
+  ['2024-12-30', 'The SpaDeX docking experiment lifted off', isro],
+  ['2025-07-30', 'The NASA–ISRO radar satellite NISAR launched', isro],
   ['1958-07-29', 'The US signed the act establishing NASA'],
   ['1960-08-12', 'Echo 1 carried a radio reflector into orbit'],
   ['1961-05-05', 'Alan Shepard flew aboard Freedom 7'],

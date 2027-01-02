@@ -1,4 +1,7 @@
 import * as T from 'three';
+import { axons, backbone, strandPoint as point, unpack } from './fibers.mjs';
+export const fibers = {};
+import { cellMembrane, goldMirror, shield } from './materials.mjs';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import atlas from '../data/light.png';
 import { vertex, fragment, control, animate, resolution, id } from './scene.mjs';
@@ -28,17 +31,26 @@ const loader = new T.ImageLoader(),
   textures = new Map();
 let texturesChanged = () => {};
 const uploads = [];
+const smallMaps = new Map();
+function nextUpload() {
+  // Let the compositor finish its turn before staging another image.
+  requestAnimationFrame(() => {
+    if (window.requestIdleCallback) requestIdleCallback(uploadNext, { timeout: 110 });
+    else setTimeout(uploadNext, 0);
+  });
+}
 function queueUpload(fn) {
   uploads.push(fn);
-  if (uploads.length === 1) requestAnimationFrame(uploadNext);
+  if (uploads.length === 1) nextUpload();
 }
 function uploadNext() {
   const job = uploads.shift();
   job?.();
-  if (uploads.length) requestAnimationFrame(uploadNext);
+  if (uploads.length) nextUpload();
 }
-function texture(url) {
-  if (textures.has(url)) return textures.get(url);
+function texture(url, preview = false) {
+  const bank = preview ? smallMaps : textures;
+  if (bank.has(url)) return bank.get(url);
   const t = new T.Texture();
   // Decode off the main thread. Keep the high-resolution source for the large dashboard globe.
   const load = async () => {
@@ -46,7 +58,8 @@ function texture(url) {
     const response = await fetch(url);
     if (!response.ok) throw Error('Texture unavailable');
     const blob = await response.blob();
-    const size = url === lights ? { resizeWidth: 2048, resizeHeight: 1024, resizeQuality: 'high' } : {};
+    const width = preview ? 256 : url === solarMap ? 768 : url === lights ? 2048 : 0;
+    const size = width ? { resizeWidth: width, resizeHeight: width / 2, resizeQuality: 'high' } : {};
     const bitmap = await createImageBitmap(blob, {
       imageOrientation: 'flipY',
       colorSpaceConversion: 'none',
@@ -77,7 +90,7 @@ function texture(url) {
   );
   t.anisotropy = 4;
   t.wrapS = T.RepeatWrapping;
-  textures.set(url, t);
+  bank.set(url, t);
   return t;
 }
 function paint(color, metal = 0.24, rough = 0.31) {
@@ -140,6 +153,7 @@ function globe(g, time, night = false) {
       lights: { value: texture(lights) },
       vapor: { value: texture(clouds) },
       incoming: { value: v.clone() },
+      drift: { value: 0 },
     },
     vertexShader: vertex,
     fragmentShader: fragment,
@@ -158,6 +172,7 @@ function globe(g, time, night = false) {
     o.rotation.set(0.18, -PI / 2 - lon + (night ? 1.61 : 0.83) + t * 0.075, 0, 'XYZ');
     o.getWorldQuaternion(q);
     mat.uniforms.incoming.value.copy(v).applyQuaternion(q);
+    mat.uniforms.drift.value = (t * 0.00087) % 1;
   };
 }
 function moon(g, f, r = 1, x = 0) {
@@ -201,18 +216,11 @@ function blood(g) {
       cells.buffer.slice(cells.byteOffset, cells.byteOffset + cells.byteLength),
       '',
       (obj) => {
-        const m = new T.MeshPhysicalMaterial({
-          color: 0xa8001d,
-          roughness: 0.55,
-          clearcoat: 0.13,
-          clearcoatRoughness: 0.33,
-          sheen: 0.28,
-          sheenColor: 0xe65058,
-        });
+        const m = cellMembrane();
         obj.scene.traverse((o) => {
           if (o.isMesh) o.material = m;
         });
-        obj.scene.scale.setScalar(0.77);
+        obj.scene.scale.setScalar(0.79);
         g.add(obj.scene);
         mixer = new T.AnimationMixer(obj.scene);
         for (const a of obj.animations) mixer.clipAction(a).play();
@@ -222,9 +230,12 @@ function blood(g) {
     ),
   );
   g.userData.ready = ready;
-  makeDust(g, 260, 0xda3854, 1.42);
+  const particles = makeDust(g, 260, 0xda3854, 1.42);
+  particles.material.size = 0.021;
+  particles.material.opacity = 0.38;
   return (t, v) => {
     mixer?.setTime(t);
+    particles.rotation.set(t * 0.07, -t * 0.14, t * 0.023);
     g.rotation.z = 0.12 * Math.sin(t * 0.48);
     const a = (t * tau * v.bpm) / 60;
     g.position.z = 0.053 * Math.pow(Math.max(0, Math.sin(a)), 4);
@@ -234,11 +245,6 @@ function helix(g) {
   const colors = [0x148794, 0x2a459c, 0xffaf5e, 0xae75cc, 0xe66863, 0x74bddd];
   const mats = colors.map((c) => paint(c, 0.19, 0.27));
   const silver = paint(0xe8fbff, 0.48, 0.24);
-  const pts = [[], []];
-  const point = (j, i) => {
-    const a = (i * tau) / 10.5 + j * 2.72;
-    return new V(Math.cos(a) * 0.395, i * 0.12, Math.sin(a) * 0.395);
-  };
   const gems = colors.map((c, i) => new T.InstancedMesh(dot, mats[i], 200));
   const counts = gems.map(() => 0);
   const matrix = new T.Matrix4();
@@ -252,7 +258,6 @@ function helix(g) {
     for (let j = 0; j < 2; j++) {
       const p = point(j, i),
         other = point(1 - j, i);
-      pts[j].push(p);
       bead(j, p, 0.069);
       for (let l = 1; l < 6; l++) {
         const pt = p.clone().lerp(other, l / 11);
@@ -262,8 +267,7 @@ function helix(g) {
     }
   }
   for (let j = 0; j < 2; j++) {
-    const path = new T.CatmullRomCurve3(pts[j]);
-    add(g, new T.Mesh(new T.TubeGeometry(path, 240, 0.025, 10), silver));
+    add(g, new T.Mesh(unpack(fibers.dna?.[j] || backbone(j)), silver));
   }
   gems.forEach((m, i) => {
     m.count = counts[i];
@@ -309,9 +313,13 @@ function planetary(g, all, f) {
     if (!all && i !== 2) continue;
     const r = all ? 0.23 + i * 0.144 : 1.03;
     const pathMat = new T.MeshBasicMaterial({ color: 0x6788af, transparent: true, opacity: 0.63 });
-    const path = hoop(root, r, all ? 0.002 : 0.003, pathMat, PI / 2);
+    const width = all ? 0.0025 : 0.003;
+    pathMat.side = T.DoubleSide;
+    pathMat.forceSinglePass = true;
+    const path = add(root, new T.Mesh(new T.RingGeometry(r - width, r + width, 160), pathMat));
+    path.rotation.x = PI / 2;
     const mesh = add(root, new T.Group());
-    const size = all ? [0.026, 0.045, 0.05, 0.032, 0.087, 0.071, 0.058, 0.054][i] : 0.215;
+    const size = all ? [0.032, 0.047, 0.05, 0.039, 0.092, 0.074, 0.061, 0.056][i] : 0.215;
     if (i === 2) {
       globe(mesh, f.start);
       mesh.scale.setScalar(size);
@@ -390,8 +398,16 @@ function planetary(g, all, f) {
     radiance.rotation.y = t * 0.037;
     const focus = all && v.inspect ? v.planet : -1;
     const picked = all ? markers[v.planet].mesh.children[0] : null;
-    if (picked && v.planet !== 2 && !picked.material.uniforms.surface.value)
-      picked.material.uniforms.surface.value = texture(planetMaps[v.planet]);
+    if (picked && v.planet !== 2) {
+      const source = planetMaps[v.planet];
+      const surface = picked.material.uniforms.surface;
+      const map = textures.get(source);
+      if (map?.image) surface.value = map;
+      else if (focus >= 0) {
+        const full = texture(source);
+        if (!surface.value) surface.value = full;
+      } else if (!surface.value) surface.value = texture(source, true);
+    }
     for (const m of markers) {
       if (m.i === 2) continue;
       const u = m.mesh.children[0].material.uniforms;
@@ -457,48 +473,20 @@ function planetary(g, all, f) {
 }
 function neuron(g) {
   const mat = paint(0x8164c7, 0.38, 0.29),
-    nucleus = paint(0xff9865),
-    random = seed(35);
+    nucleus = paint(0xff9865);
   const core = ball(g, 0.23, mat);
   core.scale.z *= 0.8;
   ball(g, 0.107, nucleus, -0.03, 0.02, 0.161);
   const pulse = paint(0xffbf5d);
   pulse.emissive.set(0xff7800);
   pulse.emissiveIntensity = 0.65;
-  const light = [];
-  const strands = [];
-  function branch(start, dir, length, depth) {
-    const vertices = [start.clone()];
-    let last = start;
-    for (let i = 0; i < 7; i++) {
-      dir.add(new V(random() - 0.5, random() - 0.5, random() - 0.5).multiplyScalar(0.37)).normalize();
-      last = last.clone().addScaledVector(dir, length / 7);
-      vertices.push(last);
-    }
-    const curve = new T.CatmullRomCurve3(vertices);
-    curve.arcLengthDivisions = 48;
-    const tube = new T.TubeGeometry(curve, 15, 0.004 * depth ** 1.61, 6);
-    strands.push(tube);
-    if (depth >= 2 && random() < 0.65) light.push([ball(g, 0.018, pulse), curve, random()]);
-    if (depth > 1)
-      for (let k = 0; k < 2; k++) {
-        branch(
-          last,
-          dir
-            .clone()
-            .add(new V(random() - 0.5, random() - 0.5, random() - 0.5).multiplyScalar(1.6))
-            .normalize(),
-          length * 0.68,
-          depth - 1,
-        );
-      }
-  }
-  for (let i = 0; i < 11; i++) {
-    const a = (tau * i) / 11;
-    branch(new V(), new V(Math.cos(a), Math.sin(a), random() - 0.5).normalize(), 0.52, 4);
-  }
-  add(g, new T.Mesh(mergeGeometries(strands), mat));
-  strands.forEach((s) => s.dispose());
+  const source = fibers.axons || axons();
+  const light = source.light.map(([vertices, x]) => [
+    ball(g, 0.018, pulse),
+    new T.CatmullRomCurve3(vertices.map((p) => new V(...p))),
+    x,
+  ]);
+  add(g, new T.Mesh(unpack(source.geometry), mat));
   return (t) => {
     for (const [o, c, x] of light) o.position.copy(c.getPoint((x + t * 0.63) % 1));
     g.rotation.y = Math.sin(t * 0.35) * 0.55;
@@ -506,11 +494,15 @@ function neuron(g) {
   };
 }
 function webb(g) {
-  const gold = paint(0xd79939, 0.91, 0.17),
-    carbon = paint(0x1e2637, 0.46, 0.32),
-    foil = paint(0xb8c3df, 0.8, 0.34);
+  const gold = goldMirror(),
+    carbon = paint(0x192032, 0.55, 0.3),
+    foil = shield();
   const mirror = add(g, new T.Group(), 0, 0.27, 0);
-  const hex = new T.CylinderGeometry(0.197, 0.197, 0.062, 6);
+  const hex = new T.CylinderGeometry(0.199, 0.199, 0.062, 6);
+  const sockets = new T.InstancedMesh(hex, carbon, 18);
+  const holder = new T.Object3D();
+  let k = 0;
+  mirror.add(sockets);
   for (let a = -2; a <= 2; a++)
     for (let b = -2; b <= 2; b++) {
       if (Math.abs(a + b) > 2 || (!a && !b)) continue;
@@ -519,7 +511,12 @@ function webb(g) {
       const m = add(mirror, new T.Mesh(hex, gold), x, y, 0.06 * (x * x + y * y));
       m.rotation.set(PI / 2 + y * 0.09, -x * 0.09, 0);
       m.rotation.order = 'YXZ';
-      add(mirror, new T.Mesh(hex, carbon), x, y, -0.064).rotation.x = PI / 2;
+      holder.rotation.copy(m.rotation);
+      holder.position.copy(m.position);
+      holder.position.z -= 0.065;
+      holder.scale.set(1.025, 1.33, 1.025);
+      holder.updateMatrix();
+      sockets.setMatrixAt(k++, holder.matrix);
     }
   for (const [x, y] of [
     [0, 0.77],
@@ -527,7 +524,28 @@ function webb(g) {
     [-0.69, -0.31],
   ])
     rod(mirror, [x, y, 0.03], [0, 0, 0.82], 0.018, carbon);
-  ball(mirror, 0.076, carbon, 0, 0, 0.82);
+  const secondary = add(
+    mirror,
+    new T.Mesh(new T.CylinderGeometry(0.074, 0.102, 0.15, 18), carbon),
+    0,
+    0,
+    0.84,
+  );
+  secondary.rotation.x = PI / 2;
+  add(mirror, new T.Mesh(new T.ConeGeometry(0.098, 0.32, 12), carbon), 0, 0, 0.13).rotation.x = PI / 2;
+  const girder = paint(0x343443, 0.55, 0.3);
+  for (const side of [-1, 1]) {
+    rod(g, [side * 0.16, -0.69, 0], [side * 0.33, -0.07, -0.13], 0.028, girder);
+    rod(g, [side * 0.13, -0.69, 0.06], [side * 1.23, -0.68, 0], 0.011, girder);
+  }
+  const box = new T.BoxGeometry();
+  const panel = add(g, new T.Mesh(box, girder), 0, -0.93, -0.23);
+  panel.scale.set(0.66, 0.24, 0.44);
+  const seam = paint(0xddb355, 0.71, 0.33);
+  for (let i = 0; i < 6; i++) {
+    const tile = add(g, new T.Mesh(box, i % 2 ? seam : carbon), -0.26 + i * 0.103, -0.93, 0.012);
+    tile.scale.set(0.094, 0.145, 0.054);
+  }
   for (let j = 0; j < 5; j++) {
     const s = 1 - j * 0.024;
     const p = [
@@ -543,18 +561,25 @@ function webb(g) {
     const geo = new T.BufferGeometry();
     geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
     geo.computeVertexNormals();
-    foil.side = T.DoubleSide;
-    add(g, new T.Mesh(geo, foil), 0, -0.044 * j, 0).scale.set(s, 1, s);
+    add(g, new T.Mesh(geo, foil), 0, -0.058 * j, 0).scale.set(s, 1, s);
   }
-  add(g, new T.Mesh(new T.BoxGeometry(0.64, 0.26, 0.46), carbon), 0, -0.89, -0.12);
-  return (t) => g.rotation.set(0.21, 0.52 * Math.sin(0.43 * t) + 0.18, -0.21);
+  return (t) => g.rotation.set(0.09 + 0.095 * Math.sin(t * 0.32), 0.47 * Math.sin(0.38 * t) + 0.26, -0.17);
 }
 function weeks(g) {
   const count = 5200;
   const dots = new T.InstancedMesh(new T.IcosahedronGeometry(1, 0), paint(0xffffff, 0.22, 0.33), count);
   const matrix = new T.Matrix4(),
     rgb = new T.Color();
-  let shown = -1;
+  let shown = -1,
+    marker = -1;
+  const amber = paint(0xf9a322, 0.62, 0.24);
+  amber.emissive.set(0x873100);
+  const pointer = ball(g, 0.052, amber);
+  const light = ball(
+    g,
+    0.085,
+    new T.MeshBasicMaterial({ color: 0xffac30, opacity: 0.26, transparent: true, depthWrite: false }),
+  );
   for (let i = 0; i < count; i++) {
     const angle = (i / 104) * tau;
     const h = (i / count) * 1.96 - 0.98;
@@ -574,7 +599,15 @@ function weeks(g) {
       shown = d.weeks;
       dots.instanceColor.needsUpdate = true;
     }
-    g.rotation.set(0.29, t * 0.146, -0.34, 'ZXY');
+    const selected = Math.min(count - 1, d.weekIndex ?? d.weeks, d.weeks);
+    if (selected !== marker) {
+      marker = selected;
+      dots.getMatrixAt(selected, matrix);
+      pointer.position.setFromMatrixPosition(matrix);
+      light.position.copy(pointer.position);
+    }
+    light.scale.setScalar(0.084 + 0.01 * Math.sin(t * 3));
+    g.rotation.set(0.23, (marker / 104) * tau - PI / 2 + Math.sin(t * 0.26) * 0.48, -0.34, 'ZXY');
   };
 }
 function celestial(g, page) {
@@ -582,18 +615,50 @@ function celestial(g, page) {
     ink = paint(0x173b62, 0.62, 0.21);
   const nest = add(g, new T.Group());
   hoop(nest, 1.06, 0.025, mat);
+  const index = new T.InstancedMesh(new T.BoxGeometry(), ink, 60);
+  const matrix = new T.Object3D();
   for (let i = 0; i < 60; i++) {
-    const a = (i * tau) / 60,
-      r = i % 5 === 0 ? 0.86 : 0.94;
-    rod(
-      nest,
-      [Math.sin(a) * r, Math.cos(a) * r, 0],
-      [Math.sin(a) * 1.01, Math.cos(a) * 1.01, 0],
-      i % 5 === 0 ? 0.011 : 0.004,
-      ink,
-    );
+    const a = (i * tau) / 60;
+    const major = i % 5 === 0;
+    matrix.scale.set(major ? 0.024 : 0.008, major ? 0.13 : 0.055, 0.018);
+    matrix.position.set(Math.sin(a) * (major ? 0.932 : 0.97), Math.cos(a) * (major ? 0.932 : 0.97), 0);
+    matrix.rotation.z = -a;
+    matrix.updateMatrix();
+    index.setMatrixAt(i, matrix.matrix);
   }
+  nest.add(index);
   if (page === 10) {
+    const body = add(nest, new T.Mesh(new T.CylinderGeometry(1.072, 1.046, 0.138, 100), mat), 0, 0, -0.099);
+    body.rotation.x = PI / 2;
+    const dial = add(
+      nest,
+      new T.Mesh(
+        new T.CircleGeometry(1.04, 96),
+        new T.ShaderMaterial({
+          vertexShader: vertex,
+          fragmentShader: `varying vec2 vUv;
+      void main(){
+        vec2 p=vUv*2.-1.;
+        float r=length(p);
+        float angle=atan(p.y,p.x);
+        float brushed=(.5+.5*cos(355.*r))*.014;
+        float shine=pow(abs(cos(angle-1.1)),3.)*.062;
+        float line=1.-smoothstep(.001,.006,abs(r-.795));
+        vec3 c=vec3(.932,.914,.862)+brushed+shine-vec3(.30,.26,.22)*(line*.7+smoothstep(.92,1.,r)*.72);
+        c+=smoothstep(.787,.807,r)*.038;
+        gl_FragColor=vec4(c,1.);
+      }`,
+        }),
+      ),
+      0,
+      0,
+      -0.022,
+    );
+    dial.renderOrder = -1;
+    hoop(nest, 0.817, 0.006, mat);
+    hoop(nest, 1.022, 0.011, ink);
+    const pin = ball(nest, 0.022, ink, 0, 0, 0.149);
+    pin.scale.z = 0.014;
     const hand = rod(nest, [0, -0.12, 0.07], [0, 0.84, 0.07], 0.014, mat);
     const second = add(nest, new T.Group());
     second.add(hand);
@@ -685,7 +750,7 @@ function future(g) {
     m.rotation.z = 0.009 * Math.sin(t * 1.6);
   };
 }
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
 function buildModel(i, data) {
   const model = new T.Group();
   let run;
@@ -734,6 +799,8 @@ function buildModel(i, data) {
 // A single live WebGL canvas follows the reader. Neighboring chapters keep GPU-copied
 // frames of their own models so a swipe can show two different scenes at once.
 export function gallery(motion) {
+  const pushes = [0, 0.18, 0.23, 0.08, 0.12, 0.1, 0.19, 0.13, 0.16, 0.21, 0.1, 0.16, 0.09, 0.12, 0.13],
+    turns = [0, 0.28, -0.32, 0.38, -0.21, 0.19, -0.32, -0.21, 0, -0.55, 0.24, 0.41, -0.37, 0, 0.25];
   const canvas = document.createElement('canvas');
   canvas.dataset.live = 'true';
   canvas.setAttribute('aria-hidden', 'true');
@@ -762,10 +829,21 @@ export function gallery(motion) {
   };
   texturesChanged = redraw;
   const zoom = control(canvas, s, () => wake());
+  // Resize notifications arrive after layout. During a page turn, avoid forcing
+  // a new layout just to size a canvas that has moved to a different parent.
+  const boxes = new WeakMap();
+  const sizeWatcher = new ResizeObserver((entries) => {
+    for (const { target, contentRect } of entries) {
+      boxes.set(target, { w: Math.round(contentRect.width), h: Math.round(contentRect.height) });
+      if (target === current?.stage) wake();
+    }
+  });
+  const dimensions = (stage) => boxes.get(stage) || { w: stage.clientWidth, h: stage.clientHeight };
   const point = new V();
   function screenPosition(marker) {
     const p = marker.mesh.getWorldPosition(point).project(camera);
-    return [(p.x + 1) * 0.5 * canvas.clientWidth, (1 - p.y) * 0.5 * canvas.clientHeight];
+    const { w, h } = dimensions(current.stage);
+    return [(p.x + 1) * 0.5 * w, (1 - p.y) * 0.5 * h];
   }
   s.pick = (e) => {
     if (!current?.model.userData.planets || frame?.inspect) return;
@@ -795,6 +873,7 @@ export function gallery(motion) {
       failed = true;
       return;
     }
+    for (const stage of document.querySelectorAll('.visual[id^="exhibit-"]')) sizeWatcher.observe(stage);
     new T.ImageLoader().load(atlas, (image) => {
       const width = image.width / 6,
         levels = [];
@@ -835,15 +914,21 @@ export function gallery(motion) {
   }
   function release(entry) {
     entry.preview?.remove();
-    const resources = new Set();
-    entry.model.traverse((o) => {
-      if (o.geometry && o.geometry !== sphere && o.geometry !== dot) resources.add(o.geometry);
-      if (o.material) resources.add(o.material);
-      if (o.isInstancedMesh) resources.add(o);
-    });
     entry.model.removeFromParent();
-    for (const r of resources) r.dispose();
     cache.delete(entry.i);
+    // Driver cleanup can block the next camera move. Release detached meshes
+    // after the page turn and before the next group of previews accumulates.
+    const dispose = () => {
+      const resources = new Set();
+      entry.model.traverse((o) => {
+        if (o.geometry && o.geometry !== sphere && o.geometry !== dot) resources.add(o.geometry);
+        if (o.material) resources.add(o.material);
+        if (o.isInstancedMesh) resources.add(o);
+      });
+      for (const r of resources) r.dispose();
+    };
+    if (window.requestIdleCallback) requestIdleCallback(dispose, { timeout: 550 });
+    else setTimeout(dispose, 60);
   }
   function get(i, data) {
     const key = i === 13 ? data.key : data.start;
@@ -853,6 +938,7 @@ export function gallery(motion) {
       entry.model.userData.relight(data.start);
       entry.key = key;
       entry.time = 0;
+      entry.settled = false;
       entry.pose = { pitch: 0, yaw: 0, zoom: 1 };
       entry.version = -1;
       return entry;
@@ -878,13 +964,19 @@ export function gallery(motion) {
       root.clear();
       root.add(model);
     }
-    const z = Math.max(4.38, 4.56 / aspect) / pose.zoom;
+    // Move through genuine perspective on entry, preserving the user's final view.
+    if (entry === current && !motion() && time === 0) entry.settled = true;
+    const moving = !entry.settled && motion() && !data.inspect;
+    const ease = moving ? Math.pow(Math.max(0, 1 - time / 1.42), 3) : 0;
+    const push = pushes[entry.i],
+      turn = turns[entry.i];
+    const z = (Math.max(4.38, 4.56 / aspect) * (1 + (entry.i % 2 ? 1 : -0.58) * push * ease)) / pose.zoom;
     if (camera.aspect !== aspect) {
       camera.aspect = aspect;
       camera.updateProjectionMatrix();
     }
     camera.position.z = z;
-    root.rotation.set(pose.pitch, pose.yaw, 0, 'XYZ');
+    root.rotation.set(pose.pitch + ease * turn * 0.25, pose.yaw + ease * turn, 0, 'XYZ');
     run?.(time, data);
     renderer.render(scene, camera);
   }
@@ -904,14 +996,17 @@ export function gallery(motion) {
   }
   function draw(dt) {
     if (!current || !renderer) return;
-    const { stage } = current,
-      w = stage.clientWidth,
-      h = stage.clientHeight;
+    const { w, h } = dimensions(current.stage);
     if (!w || !h) return;
     fit(w, h, dt);
     if (motion()) current.time += dt;
     if (current.i === 10 && motion()) frame.wallClock = Date.now();
     paint(current, frame, w / h, s);
+    if (current.capture) {
+      current.capture = false;
+      copyFrame(current, w / h);
+      current.copiedAt = performance.now();
+    }
     if (current.i === 5 && !frame.inspect) {
       const marker = current.model.userData.planets[frame.planet];
       const [x, y] = screenPosition(marker);
@@ -926,17 +1021,29 @@ export function gallery(motion) {
   }
   function freeze(entry, data) {
     const { stage, pose } = entry;
-    if (!stage.clientWidth || !stage.clientHeight) return;
-    const aspect = stage.clientWidth / stage.clientHeight;
-    if (!current) fit(stage.clientWidth, stage.clientHeight, 0);
-    paint(entry, data, aspect, pose);
+    const { w, h } = dimensions(stage);
+    if (!w || !h) return;
+    const aspect = w / h;
+    if (!current) fit(w, h, 0);
+    if (!entry.copiedAt || performance.now() - entry.copiedAt > 180 || entry.version !== generation) {
+      paint(entry, data, aspect, pose);
+      copyFrame(entry, aspect);
+    }
+    entry.copiedAt = 0;
+    entry.capture = false;
+    stage.prepend(entry.preview);
+  }
+  function copyFrame(entry, aspect) {
     const pic = (entry.preview ??= document.createElement('canvas'));
     pic.className = 'held-frame';
     pic.setAttribute('aria-hidden', 'true');
-    pic.width = Math.min(960, canvas.width);
-    pic.height = Math.min(960, Math.round(pic.width / aspect));
-    pic.getContext('2d').drawImage(canvas, 0, 0, pic.width, pic.height);
-    stage.prepend(pic);
+    const width = Math.min(960, canvas.width),
+      height = Math.min(960, Math.round(width / aspect));
+    if (pic.width !== width) pic.width = width;
+    if (pic.height !== height) pic.height = height;
+    const target = pic.getContext('2d');
+    target.globalCompositeOperation = 'copy';
+    target.drawImage(canvas, 0, 0, pic.width, pic.height);
     entry.version = generation;
   }
   function renderPage(i, data) {
@@ -957,6 +1064,7 @@ export function gallery(motion) {
       data.present,
       data.future,
       data.weeks,
+      data.weekIndex,
       data.bpm,
       data.lunarIndex,
       data.inspect,
@@ -1003,6 +1111,11 @@ export function gallery(motion) {
     try {
       if (entry.model.userData.ready) await entry.model.userData.ready;
       if (entry !== cache.get(i) || entry === current) return;
+      await new Promise((resume) => {
+        if (window.requestIdleCallback) requestIdleCallback(resume, { timeout: 100 });
+        else requestAnimationFrame(resume);
+      });
+      if (entry !== cache.get(i) || entry === current) return;
       await renderer.compileAsync(entry.model, camera, scene);
       // Do not upload buffers and copy the preview in the program-link completion task.
       await new Promise((resolve) => {
@@ -1016,6 +1129,12 @@ export function gallery(motion) {
     } finally {
       entry.pending = false;
     }
+  };
+  // Reuse the outgoing draw for the adjacent page instead of rendering it
+  // twice at the midpoint. The synchronous path still handles instant jumps.
+  renderPage.capture = () => {
+    if (current && motion() && (!current.copiedAt || performance.now() - current.copiedAt > 160))
+      current.capture = true;
   };
   renderPage.wake = () => wake();
   renderPage.zoom = zoom;

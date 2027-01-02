@@ -99,7 +99,7 @@ export function speed(ms) {
 // Midpoint quadrature of heliocentric speed, cached at full elapsed days.
 // Fractional days use a separate sample so that the first and last day count only once.
 export function orbitDistance(start) {
-  const sums = [0];
+  let sums = [0];
   function measure(end) {
     const t = Math.max(0, end - start),
       n = Math.floor(t / DAY);
@@ -116,6 +116,14 @@ export function orbitDistance(start) {
       if (performance.now() >= until) return false;
     }
     return true;
+  };
+  // The worker uses exactly the same ephemeris and integration rule.
+  measure.export = (end) => {
+    measure(end);
+    return Float64Array.from(sums);
+  };
+  measure.import = (sequence) => {
+    if (sequence?.length > sums.length && sequence[0] === 0) sums = Array.from(sequence);
   };
   return measure;
 }

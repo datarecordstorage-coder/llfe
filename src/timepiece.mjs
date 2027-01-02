@@ -9,6 +9,7 @@ export function timepiece(el, motion) {
     draw,
     playing = false,
     busy = 0,
+    skipped = 0,
     target = 0,
     blobUrl,
     local = false;
@@ -52,7 +53,22 @@ export function timepiece(el, motion) {
       const w = el.clientWidth,
         h = el.clientHeight;
       if (!w || !h) return;
-      const data = { dt, w, h, q: quality(w, h, dt), playing: motion(), target, pitch: s.pitch, yaw: s.yaw };
+      const q = quality(w, h, dt, !local && busy >= 2);
+      if (!local && busy >= 2) {
+        skipped = Math.min(0.05, skipped + dt);
+        return;
+      }
+      const data = {
+        dt: Math.min(0.05, dt + skipped),
+        w,
+        h,
+        q,
+        playing: motion(),
+        target,
+        pitch: s.pitch,
+        yaw: s.yaw,
+      };
+      skipped = 0;
       if (draw) {
         draw(data);
         show();

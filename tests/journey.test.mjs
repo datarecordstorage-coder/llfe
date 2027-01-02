@@ -129,3 +129,53 @@ test('Climate, history and fireball lookups handle missing dates and the nearest
     ),
   );
 });
+
+test('Global monthly CO2 is indexed by civil month, with no extrapolation', async () => {
+  const { carbon, birthMonths } = await import('../src/almanac.mjs');
+  assert.deepEqual(carbon(2000, 2), { ppm: 369.65, uncertainty: 0.14 });
+  assert.equal(carbon(1979, 1).ppm, 336.56);
+  assert.equal(carbon(1978, 12), null);
+  assert.equal(carbon(2025, 13), null);
+  assert.equal(carbon(2026, 10), null);
+  assert.equal(birthMonths(10).at(-1).year, 2025);
+  const chart = trend(15, { year: 2000, month: 2, monthName: 'Feb' });
+  assert.equal(chart.points[chart.index], 369.65);
+  assert.equal(chart.label(chart.index), '2000 · 369.65 ppm');
+});
+test('Worker orbit samples match the daily integration through the last partial day', () => {
+  const t = Date.UTC(1996, 1, 29, 6, 25);
+  const source = orbitDistance(t),
+    client = orbitDistance(t);
+  client.import(source.export(t + 5234 * DAY));
+  for (const days of [0, 0.4, 135, 4055, 5233.8, 5234, 5389.3])
+    assert.equal(client(t + days * DAY), source(t + days * DAY));
+});
+test('Civil weekday matches include leap birthdays across a century', () => {
+  const b = born('1972-02-29', '12:00', 'Asia/Kolkata');
+  const through = Date.UTC(2101, 4, 1);
+  const reference = [];
+  for (let yr = 1973; yr <= 2200; yr++) {
+    const date = Temporal.PlainDate.from({ year: yr, month: 2, day: 29 });
+    if (date.day === 29 && date.dayOfWeek === b.dayOfWeek) reference.push(yr);
+  }
+  const facts = calendarFacts(b, through);
+  assert.equal(facts.match, reference.filter((d) => d <= 2101).length);
+  assert.equal(
+    facts.nextSame,
+    reference.find((d) => d > 2101),
+  );
+});
+
+test('Quality adapts to sustained GPU pressure, ignores an isolated stall and recovers', async () => {
+  const { resolution } = await import('../src/quality.mjs');
+  const modest = resolution(() => 2, { deviceMemory: 4 });
+  assert.equal(modest(360, 400), 1.4);
+  const normal = resolution(() => 2, { deviceMemory: 8, hardwareConcurrency: 8 });
+  const frame = (dt = 1 / 60, busy = false) => normal(360, 400, dt, busy);
+  assert.equal(frame(0.05), 2);
+  for (let i = 0; i < 44; i++) assert.equal(frame(), 2);
+  for (let i = 0; i < 12; i++) frame(1 / 60, true);
+  assert.equal(frame(), 1.6);
+  for (let i = 0; i < 360; i++) frame();
+  assert.ok(frame() > 1.6);
+});

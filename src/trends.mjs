@@ -1,4 +1,5 @@
 import { DAY, speed, planets } from './model.mjs';
+import { birthMonths } from './almanac.mjs';
 import { series } from './facts.mjs';
 import { Illumination } from 'astronomy-engine';
 
@@ -45,6 +46,20 @@ export function trend(id, state) {
       label: (i) => points[i].toFixed(2) + ' km/s',
     };
   }
+  if (id === 15) {
+    const samples = birthMonths(state.month);
+    const found = samples.findIndex((m) => m.year === state.year);
+    return {
+      samples,
+      name: 'Global CO₂ · ' + state.monthName,
+      color: '#117269',
+      points: samples.map((m) => m.ppm),
+      index: found < 0 ? samples.length - 1 : found,
+      first: samples[0].year,
+      last: samples.at(-1).year,
+      label: (i) => samples[i].year + ' · ' + samples[i].ppm.toFixed(2) + ' ppm',
+    };
+  }
   if (id === 7) {
     const points = plotYears.map((p) => p[1]);
     const target = plotYears.findIndex((p) => p[0] === state.year);
@@ -59,10 +74,12 @@ export function trend(id, state) {
       label: (i) => plotYears[i][0] + ' · ' + (points[i] / 1e9).toFixed(3) + 'B',
     };
   }
-  const points = Array.from(
-    { length: 61 },
-    (_, i) => 100 * Illumination('Moon', new Date(start + (i * DAY) / 2)).phase_fraction,
-  );
+  const points =
+    state.lunarPoints ||
+    Array.from(
+      { length: 61 },
+      (_, i) => 100 * Illumination('Moon', new Date(start + (i * DAY) / 2)).phase_fraction,
+    );
   return {
     points,
     index: state.lunarIndex || 0,
@@ -130,7 +147,7 @@ export function renderTrend(element, id, state, onValue) {
       element.setAttribute('aria-valuenow', j);
       element.setAttribute('aria-valuetext', spec.label(j));
       element.index = j;
-      if (id === 8) spec.index = j;
+      if (id === 8 || id === 15) spec.index = j;
       onValue?.(spec, j);
     };
     const move = (e) => {

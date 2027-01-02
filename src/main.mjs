@@ -53,8 +53,15 @@ async function dashboard() {
     'Asia/Calcutta',
     'Asia/Kolkata',
   );
-  const short = (ms, timeZone = profile.zone) =>
-    new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone });
+  const dateFormats = new Map();
+  const short = (ms, timeZone = profile.zone) => {
+    if (!dateFormats.has(timeZone))
+      dateFormats.set(
+        timeZone,
+        new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone }),
+      );
+    return dateFormats.get(timeZone).format(ms);
+  };
   const full = (ms, timeZone = profile.zone) =>
     new Date(ms).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'medium', timeZone });
   const calendar = (ms) => Temporal.Instant.fromEpochMilliseconds(ms).toZonedDateTimeISO(profile.zone);
@@ -101,8 +108,8 @@ async function dashboard() {
   const isDemo = () => profile === sample || !!profile.demo;
   const now = () => current ?? Date.now();
 
-  function setup(p) {
-    birth = parseBirth(p);
+  function setup(p, parsed) {
+    birth = parsed || parseBirth(p);
     profile = p;
     start = birth.epochMilliseconds;
     travel = orbitDistance(start);
@@ -111,7 +118,8 @@ async function dashboard() {
     function warm() {
       if (job === travel && !job.warm(end)) setTimeout(warm, 26);
     }
-    setTimeout(warm, 140);
+    // Only fill on the main thread if the background import hasn't arrived.
+    setTimeout(warm, window.Worker ? 1850 : 140);
     current = null;
     text('sample', isDemo() ? 'Sample profile' : 'Born');
     text('born', short(start));
@@ -609,6 +617,7 @@ async function dashboard() {
   <h4>3D artwork and observations</h4>
   <p>Planetary surfaces and the Sun use maps by ${link('https://www.solarsystemscope.com/textures/', 'Solar System Scope')} under ${link('https://creativecommons.org/licenses/by/4.0/', 'CC BY 4.0')}. We applied them to rotating spheres with simulated light. The close-ups illustrate the planets, with exaggerated size and motion. Lunar shading uses ${link('https://svs.gsfc.nasa.gov/4720/', 'NASA’s CGI Moon Kit')} color and elevation maps.</p>
   <h4>Birth sky and world history</h4>
+  <p>Global monthly carbon dioxide measurements come from Xin Lan and the ${link('https://gml.noaa.gov/ccgg/trends/global.html', 'NOAA GML')} cooperative network. The chart compares your birth month across years from January 1979 to September 2026. The spaceflight timeline includes ${link('https://www.isro.gov.in/Timeline.html', 'ISRO')} and ${link('https://www.nasa.gov/specials/timeline/', 'NASA')} mission dates.</p>
   <p>Monthly global temperature anomalies come from ${link('https://data.giss.nasa.gov/gistemp/', 'NASA GISTEMP v4')}. Fireball reports use ${link('https://ssd-api.jpl.nasa.gov/doc/fireball.html', 'NASA/JPL CNEOS')} times of peak brightness and estimated impact energies. The record is incomplete.</p>
   <p>Moonlight and rise or set times come from ${engine}. Rise and set estimates use the chosen location at sea level in the selected time zone. Mountains, buildings and weather can shift what you see.</p>
   <p>World comparisons use annual ${link('https://data.worldbank.org/indicator/SP.POP.TOTL', 'World Bank indicators')}. Select Compare the world to see the individual series and years. NASA event dates are listed in History.</p>
@@ -824,8 +833,11 @@ async function dashboard() {
     resume: restored?.options,
     seek,
     sources,
-    use(p) {
-      setup(p);
+    importOrbit(epoch, values) {
+      if (epoch === start) travel.import(values);
+    },
+    use(p, parsed) {
+      setup(p, parsed);
       saved = false;
       remember();
       clearSteps();

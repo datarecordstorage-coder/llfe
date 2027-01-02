@@ -1,5 +1,7 @@
 import {
   climate,
+  carbon,
+  carbonSource,
   nearestEvent,
   nearestMilestone,
   coverage,
@@ -10,7 +12,7 @@ import {
 import { renderTrend } from './trends.mjs';
 import { Temporal } from '@js-temporal/polyfill';
 import { timepiece } from './timepiece.mjs';
-import { gallery } from './sculpture.mjs';
+import { gallery, fibers } from './sculpture.mjs';
 import {
   names,
   format as fmt,
@@ -34,7 +36,7 @@ const link = (u, title) => `<a target="_blank" rel="noreferrer" href="${u}">${ti
 const artTitles = [
   '',
   'Earth · sunlight at birth',
-  'Blood flow · Blender illustration',
+  'Blood flow · simulated',
   'DNA · double helix',
   'Sun & Earth · scaled for clarity',
   'Orbits · compressed distances',
@@ -59,7 +61,7 @@ const headings = [
   'The world you <em>entered.</em>',
   'Your first <em>Moon.</em>',
   'Your place in <em>history.</em>',
-  'A date to <em>remember.</em>',
+  'Your next <em>birthday.</em>',
   'One week <em>at a time.</em>',
   'A glimpse <em>ahead.</em>',
   'Two lives, <em>side by side.</em>',
@@ -121,16 +123,17 @@ const pages = names
     const i = k + 1;
     const controls = {
       1: '<div class="birth-week" id="birth-week" aria-label="Your birth week"></div>',
-      9: '<div class="flight"><button class="circle" id="prev-flight" aria-label="Earlier mission"><i data-i="ArrowLeft"></i></button><label><output id="flight-date"></output><input type="range" id="flight" min="0" max="32" aria-label="Spaceflight timeline"></label><button class="circle" id="next-flight" aria-label="Later mission"><i data-i="ArrowRight"></i></button></div>',
+      9: '<div class="flight"><button class="circle" id="prev-flight" aria-label="Earlier mission"><i data-i="ArrowLeft"></i></button><label><output id="flight-date"></output><input type="range" id="flight" min="0" max="0" aria-label="Spaceflight timeline"></label><button class="circle" id="next-flight" aria-label="Later mission"><i data-i="ArrowRight"></i></button></div>',
       4: '<label class="slider-label">Travel through time <output id="orbit-date"></output></label><input type="range" aria-label="Date along the orbit" id="orbit-range" min="0" max="10000" value="10000">',
       5: `<div class="chooser"><select aria-label="Choose a planet" id="pick-planet">${planets.map((p, j) => `<option value="${j}" ${j === 3 ? 'selected' : ''}>${p.name}</option>`).join('')}</select><button id="toggle-epoch">Show today</button><button type="button" id="inspect">Close-up</button></div>`,
+      11: '<label for="week-scan" class="slider-label">Week <output id="week-scan-label"></output></label><input id="week-scan" type="range" aria-label="Explore a week of your life" min="1" max="5200" value="1">',
       12: '<label class="slider-label" for="future-year">Years from today <output id="f-label">10</output></label><input id="future-year" type="range" min="1" max="50" value="10">',
     };
     return `<article class="spread spread-${i}" style="--wash:${palette[i]}" id="story-${i}" data-page="${i}">
     <div class="leaf">
       <div class="copy">
         <div class="folio"><span>${pad(i)}</span> ${name}</div>
-        <h2>${headings[i]}</h2>
+        <h2>${i === 9 ? '<span id="mission-year"></span> <em>in space.</em>' : headings[i]}</h2>
         <div class="sentence" id="sentence-${i}"></div>
         ${controls[i] || ''}
         <div class="pair" id="pair-${i}"></div>
@@ -162,6 +165,38 @@ export function journal(api) {
   let wakeClock;
   wakeClock = timepiece(id('clock-piece'), run);
   const art = gallery(run);
+  let worker;
+  const precalculate = () => {
+    if (!window.Worker || worker) return;
+    let blob;
+    const cleanup = () => {
+      if (blob) URL.revokeObjectURL(blob);
+      blob = null;
+    };
+    try {
+      const code = PREP_CODE;
+      if (code) blob = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+      worker = new Worker(blob || PREP_URL);
+      worker.onerror = () => {
+        cleanup();
+        worker?.terminate();
+        worker = null;
+      };
+      worker.onmessage = ({ data }) => {
+        cleanup();
+        if (data.orbit) return api.importOrbit(data.start, data.orbit);
+        if (data.fibers) Object.assign(fibers, data.fibers);
+        else if (base?.start === data.start) {
+          state.sky = data.birth;
+          state.lunarPoints = data.lunarPoints;
+        }
+      };
+      worker.postMessage(base.start);
+    } catch {
+      cleanup();
+    }
+  };
+  setTimeout(precalculate, 950);
   book.insertAdjacentHTML('beforeend', pages);
   hydrate(book);
   const hour = (t, zone = base.p.zone) =>
@@ -174,10 +209,19 @@ export function journal(api) {
   const pick = (k, fn) => id(k).addEventListener('click', fn);
   const part = (k) => id(k).value.trim();
   const text = (k, v) => {
-    if (id(k).textContent !== String(v)) id(k).textContent = v;
+    const el = id(k);
+    if (el.textContent !== String(v)) {
+      el.textContent = v;
+      markup.delete(el);
+    }
   };
+  const markup = new WeakMap();
   const html = (k, v) => {
-    if (id(k).innerHTML !== v) id(k).innerHTML = v;
+    const el = id(k);
+    if (markup.get(el) !== v) {
+      el.innerHTML = v;
+      markup.set(el, v);
+    }
   };
   function motion() {
     id('motion').replaceChildren(icon(paused ? 'Play' : 'Pause'));
@@ -288,25 +332,29 @@ export function journal(api) {
     text('new-profile', demo ? 'Enter birth date' : 'Change birth date');
     id('read-sample').firstChild.nodeValue = demo ? 'Explore a sample ' : 'Continue reading ';
     state.sky = null;
+    state.lunarPoints = null;
+    worker?.postMessage(start);
     state.lunarIndex = 0;
     state.lunarView = null;
     state.mission = null;
-    const birth = b.toPlainDate();
+    state.weekIndex = null;
+    const monday = Date.UTC(b.year, b.month - 1, b.day + 1 - b.dayOfWeek);
+    const todayIndex = b.dayOfWeek - 1;
     const names = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
     html(
       'birth-week',
       names
         .map((name, i) => {
-          const d = birth.add({ days: i + 1 - b.dayOfWeek });
+          const d = new Date(monday + i * DAY);
           return (
             '<span title="' +
-            d.toString() +
+            d.toISOString().slice(0, 10) +
             '" ' +
-            (d.equals(birth) ? 'aria-current="date"' : '') +
+            (i === todayIndex ? 'aria-current="date"' : '') +
             '>' +
             name +
             '<b>' +
-            d.day +
+            d.getUTCDate() +
             '</b></span>'
           );
         })
@@ -328,23 +376,26 @@ export function journal(api) {
     const { p, b, start, demo } = api.read();
     const now = Date.now(),
       elapsed = now - start;
-    const a = age(b, now),
-      s = summary(p, start, now);
-    const day = Temporal.Instant.fromEpochMilliseconds(now)
-      .toZonedDateTimeISO(p.zone)
-      .toPlainDate()
-      .toString();
+    const s = summary(p, start, now);
+    const day =
+      now < base.midnight && now >= base.today
+        ? key
+        : Temporal.Instant.fromEpochMilliseconds(now).toZonedDateTimeISO(p.zone).toPlainDate().toString();
 
     if (key !== day) {
       key = day;
+      const today = Temporal.PlainDate.from(day).toZonedDateTime(p.zone);
+      base.today = today.epochMilliseconds;
+      base.midnight = today.add({ days: 1 }).startOfDay().epochMilliseconds;
       base.calendar = calendarFacts(b, now);
+      const origin = Date.UTC(b.year, b.month - 1, b.day);
       base.world = worldRows(b.year);
       history = histories
         .map(([d, name, url]) => ({
           date: d,
           title: name,
           url,
-          diff: b.toPlainDate().until(Temporal.PlainDate.from(d)).days,
+          diff: (Date.parse(d) - origin) / DAY,
         }))
         .filter((e) => e.date <= day);
     }
@@ -355,7 +406,14 @@ export function journal(api) {
       weeks: Math.floor(s.days / 7),
       key: profileKey + '|' + (secondaryDate?.epochMilliseconds || ''),
     });
-    Object.assign(base, { p, b, start, now, demo, elapsed, a, s, day });
+    Object.assign(base, { p, b, start, now, demo, elapsed, s, day });
+  }
+  function civilAge() {
+    if (!base.a || Math.floor(base.checked / 1000) !== Math.floor(base.now / 1000)) {
+      base.a = age(base.b, base.now);
+      base.checked = base.now;
+    }
+    return base.a;
   }
   function lunarSelection(index) {
     if (!state.sky) return;
@@ -394,10 +452,11 @@ export function journal(api) {
   function data(page = active, preview = false) {
     prepare();
     if ((page === 8 || page === 13) && !state.sky) state.sky = sky(base.start);
-    const { p, b, start, now, a, s, calendar: c, world: w, elapsed } = base;
+    const { p, b, start, now, s, calendar: c, world: w, elapsed } = base;
+    const a = page === 1 || page === 10 ? civilAge() : null;
     const f = state.sky,
       year = b.year;
-    const ys = a.span.years;
+    const ys = a?.span.years;
     const unit = (n, v) => fmt(n) + ' ' + v + (n === 1 ? '' : 's');
     const info = (line, pairs) => {
       html('sentence-' + page, line);
@@ -463,7 +522,9 @@ export function journal(api) {
       case 6: {
         const part = 100 * Math.min(1, 365.25 / since);
         info(
-          `At age ten, one year is a tenth of a lifetime. The past year accounts for <b>${part.toFixed(2)}%</b> of yours so far. A way to picture time, not a brain measurement.`,
+          since < 365.25
+            ? 'Your whole life fits inside one average year. Watch each second become a smaller fraction of it.'
+            : `One average year is now <b>${part.toFixed(2)}%</b> of your life. In ten more average years it will be ${(36525 / (since + 3652.5)).toFixed(2)}%.`,
           [
             ['Hours lived', fmt(Math.floor(s.seconds / 3600))],
             ['Minutes lived', fmt(Math.floor(elapsed / 60000))],
@@ -492,6 +553,7 @@ export function journal(api) {
           state.mission = nearestMilestone(history);
         const i = state.mission,
           e = history[i];
+        text('mission-year', e.date.slice(0, 4));
         const label = api.short(Date.parse(e.date + 'T12:00:00Z'), 'UTC');
         text('flight-date', label);
         const slider = id('flight');
@@ -508,9 +570,13 @@ export function journal(api) {
               ' ' +
               (Math.abs(e.diff) === 1 ? 'day' : 'days') +
               (e.diff > 0 ? ' after you were born' : ' before you were born');
+        const ageAtEvent =
+          e.diff >= 0 ? +e.date.slice(0, 4) - b.year - Number(e.date.slice(5) < p.date.slice(5)) : null;
         info('<b>' + e.title + '.</b> ' + when + '.', [
           ['During your lifetime', history.filter((x) => x.diff >= 0).length + ' of ' + history.length],
-          ['Selected event', String(i + 1).padStart(2, '0') + ' / ' + history.length],
+          ageAtEvent === null
+            ? ['Selected event', pad(i + 1) + ' / ' + history.length]
+            : ['Your age that day', ageAtEvent ? unit(ageAtEvent, 'year') : unit(e.diff, 'day')],
         ]);
         break;
       }
@@ -518,7 +584,7 @@ export function journal(api) {
         const gap = Math.ceil((a.next.epochMilliseconds - now) / 1000);
         const next = birthdays(b, now)[0];
         info(
-          `Your next birthday falls on <b>${date(a.next.epochMilliseconds)}</b>. Before long, you’ll cross another milestone in hours, minutes or seconds.`,
+          `You turn <b>${ys + 1}</b> on ${date(a.next.epochMilliseconds)}. Your next milestone comes at <b>${next[0].toLowerCase()}</b>.`,
           [
             [
               'Birthday countdown',
@@ -536,15 +602,35 @@ export function journal(api) {
         );
         break;
       }
-      case 11:
+      case 11: {
+        const control = id('week-scan');
+        const last = Math.min(state.weeks, 5199);
+        const n = state.weekIndex == null ? last : Math.min(last, state.weekIndex);
+        const began = start + n * 7 * DAY;
+        const until = Math.min(now, began + 7 * DAY - 1);
+        const label = fmt(n + 1) + ' · ' + date(began);
+        text('week-scan-label', label);
+        control.max = last + 1;
+        control.disabled = !last;
+        control.value = n + 1;
+        control.style.setProperty('--pct', (last ? n / last : 0) * 100 + '%');
+        control.setAttribute('aria-valuetext', label);
         info(
-          `You’ve lived <b>${fmt(state.weeks)} full weeks</b>. Each dot marks one week on a 5,200-week spiral. The display stops there, whatever your age.`,
-          [
-            ['Weekend dates', fmt(c.weekend)],
-            ['Leap days encountered', fmt(c.leapdays)],
-          ],
+          state.weekIndex == null
+            ? `You’ve lived <b>${unit(state.weeks, 'full week')}</b> and ${unit(s.days % 7, 'day')}. ${state.weeks < 5200 ? 'The gold marker shows this week.' : 'The spiral stops at 5,200 weeks.'}`
+            : `Your <b>week ${fmt(n + 1)}</b> began ${unit(7 * n, 'day')} after birth. Each turn of the spiral spans 104 weeks.`,
+          state.weekIndex == null
+            ? [
+                ['Weekend dates', fmt(c.weekend)],
+                ['Leap days encountered', fmt(c.leapdays)],
+              ]
+            : [
+                ['Week began', date(began)],
+                [until === now ? 'Through today' : 'Last instant', date(until)],
+              ],
         );
         break;
+      }
       case 12: {
         const t = futureTime(now, p.zone);
         text('f-label', state.future);
@@ -596,10 +682,18 @@ export function journal(api) {
             }
           : undefined,
       );
-    if (preview) art.preview(page, state);
-    else art(page, state);
+    if (preview) {
+      const batchId = batch;
+      idle(() => {
+        if (batchId === batch && active !== page) art.preview(page, state);
+      });
+    } else art(page, state);
   }
   // Prepare only neighbors. A later navigation supersedes outstanding work.
+  function idle(fn) {
+    if (window.requestIdleCallback) requestIdleCallback(fn, { timeout: 180 });
+    else setTimeout(fn, 18);
+  }
   let batch = 0;
   function stageNearby() {
     const token = ++batch,
@@ -806,6 +900,52 @@ export function journal(api) {
       '</p><p class="small">This is a global monthly average. Local weather can differ.</p>'
     );
   }
+  function atmosphere(b) {
+    const name = new Date(Date.UTC(b.year, b.month - 1, 1)).toLocaleString('en-GB', {
+      month: 'short',
+      timeZone: 'UTC',
+    });
+    const original = carbon(b.year, b.month);
+    const selected = id('air-trend');
+    renderTrend(
+      selected,
+      15,
+      { key: base.start, year: b.year, month: b.month, monthName: name },
+      (chart, i) => {
+        const row = chart.samples[i];
+        const change = original ? row.ppm - original.ppm : null;
+        const facts = [
+          ['Monthly mean', row.ppm.toFixed(2) + ' ppm'],
+          ['NOAA uncertainty', '±' + row.uncertainty.toFixed(2) + ' ppm'],
+        ];
+        const anomaly = climate(row.year, b.month);
+        if (anomaly !== null)
+          facts.push([
+            'Global temperature vs 1951–80',
+            (anomaly > 0 ? '+' : '') + anomaly.toFixed(2) + ' °C',
+          ]);
+        const message =
+          change === null
+            ? 'Your birth month falls outside the CO₂ series.'
+            : row.year === b.year
+              ? 'This was your birth month. Drag through the years to compare.'
+              : Math.abs(change).toFixed(2) +
+                ' ppm ' +
+                (Math.abs(change) < 0.005 ? 'change from' : change > 0 ? 'above' : 'below') +
+                ' your birth month in ' +
+                b.year +
+                '.';
+        html(
+          'air-reading',
+          '<strong>' + name + ' ' + row.year + '</strong><p>' + message + '</p>' + rows(facts),
+        );
+        id('air-back').disabled = !i;
+        id('air-next').disabled = i === chart.samples.length - 1;
+      },
+    );
+    id('air-back').onclick = () => selected.mark(selected.index - 1);
+    id('air-next').onclick = () => selected.mark(selected.index + 1);
+  }
   function meteorNote() {
     const m = base.impact;
     const meta =
@@ -835,7 +975,8 @@ export function journal(api) {
   }
   function details(i) {
     prepare();
-    const { p, b, start, a, calendar: c, world: w, s, now } = base;
+    const { p, b, start, calendar: c, world: w, s, now } = base;
+    const a = i === 10 ? civilAge() : undefined;
     const f = state.sky;
     if (i === 1)
       explain(
@@ -887,6 +1028,12 @@ export function journal(api) {
       api.show(
         'The world in ' + b.year,
         climateNote(b, base.temp) +
+          '<h4>' +
+          link(carbonSource, 'NOAA · A lifetime of changing air') +
+          '</h4>' +
+          '<p>Compare the same month each year. Carbon dioxide is measured in parts per million of dry air across a global network of marine sites.</p>' +
+          '<div class="series-chart" id="air-trend"></div><div class="air-pager"><button class="circle" id="air-back" aria-label="Previous year">←</button><button class="circle" id="air-next" aria-label="Next year">→</button></div><div id="air-reading" aria-live="polite"></div>' +
+          '<p class="small">NOAA GML · Jan 1979 to Sep 2026. Latest values may be revised. Temperatures are NASA global monthly anomalies.</p>' +
           `<p>Compare your birth year with the latest annual estimates in these four World Bank series. Missing observations stay blank.</p>` +
           w
             .map(
@@ -899,6 +1046,7 @@ export function journal(api) {
             .join('') +
           '<p>Annual global estimates can be revised. Life expectancy describes a population, not your personal future.</p>',
       );
+      atmosphere(b);
     }
     if (i === 8)
       explain(
@@ -933,7 +1081,7 @@ export function journal(api) {
                 `<h4>${link(e.url, e.title)}</h4><p>${e.date} · ${e.diff === 0 ? 'Your birth date' : fmt(Math.abs(e.diff)) + ' calendar days ' + (e.diff > 0 ? 'after' : 'before') + ' your birth date'}</p>`,
             )
             .join('') +
-          '<p>Selected NASA milestones use their published calendar dates, without time-of-day adjustments.</p>',
+          '<p>Selected NASA and ISRO milestones use their published calendar dates, without time-of-day adjustments.</p>',
       );
     if (i === 10)
       explain(
@@ -1022,6 +1170,11 @@ export function journal(api) {
     e.target.style.setProperty('--pct', state.path * 100 + '%');
     data();
   };
+  id('week-scan').oninput = (e) => {
+    const n = +e.target.value - 1;
+    state.weekIndex = n === +e.target.max - 1 ? null : n;
+    data();
+  };
   id('future-year').style.setProperty('--pct', '18.37%');
   id('future-year').oninput = (e) => {
     state.future = +e.target.value;
@@ -1061,19 +1214,37 @@ export function journal(api) {
     dot.onclick = () => go(i);
     id('rail').append(dot);
   }
+  const scrub = id('page-scrub');
+  const markPage = (i) => {
+    scrub.value = i;
+    scrub.style.setProperty('--pct', ((i - 1) / 13) * 100 + '%');
+    const label = pad(i) + ' / 14';
+    if (scrub.previousElementSibling.textContent !== label) scrub.previousElementSibling.textContent = label;
+    scrub.setAttribute('aria-valuetext', names[i - 1]);
+  };
+  scrub.oninput = () => markPage(+scrub.value);
+  scrub.onchange = () => go(+scrub.value, true);
+  scrub.onpointercancel = () => markPage(active || 1);
   function activate(i, force = false) {
     if (!force && active === i) return;
     active = i;
+    if (i) markPage(i);
     queueSave();
     id('mast').classList.toggle('inside', !!i);
-    id('book-foot').hidden = !i;
-    id('edit-date').hidden = !i;
-    id('next-page').firstElementChild.textContent = i === 14 ? 'Restart' : 'Next';
-    for (const [j, el] of [...id('rail').children].entries())
-      el.setAttribute('aria-current', String(j + 1 === i));
+    id('book-foot').inert = !i;
+    id('edit-date').inert = !i;
+    const next = id('next-page').firstElementChild;
+    const label = i === 14 ? 'Restart' : 'Next';
+    if (next.textContent !== label) next.textContent = label;
+    for (const [j, el] of [...id('rail').children].entries()) {
+      const marker = String(j + 1 === i);
+      if (el.getAttribute('aria-current') !== marker) el.setAttribute('aria-current', marker);
+    }
     for (const [j, el] of [...book.children].entries()) {
-      el.classList.toggle('in-view', i === j);
-      el.inert = i !== j;
+      if (el.inert === (j === i) || el.classList.contains('in-view') !== (j === i)) {
+        el.classList.toggle('in-view', i === j);
+        el.inert = i !== j;
+      }
     }
     if (i) data();
     else art(0, state);
@@ -1093,6 +1264,10 @@ export function journal(api) {
     const mid = book.scrollTop + book.clientHeight * 0.5;
     let i = 0;
     while (i < 14 && book.children[i + 1].offsetTop <= mid) i++;
+    if (i === active && i && !paused) {
+      const distance = Math.abs(book.scrollTop - book.children[i].offsetTop) / book.clientHeight;
+      if (distance > 0.21 && distance < 0.5) art.capture();
+    }
     activate(i);
   }
   let queued = false;
@@ -1200,13 +1375,22 @@ export function journal(api) {
           late: false,
           demo: false,
         };
-        parseBirth(p);
-        api.use(p);
+        api.use(p, parseBirth(p));
       }
       text('begin-error', '');
       resetFacts();
       document.activeElement?.blur();
-      go(1);
+      if (!paused && !active) {
+        // Refresh the previous sample before it scrolls into view.
+        idle(() => {
+          if (!active && profileKey === newKey()) data(1, true);
+        });
+      }
+      if (!paused && !active) {
+        requestAnimationFrame(() => {
+          if (!active) go(1);
+        });
+      } else go(1);
     } catch (e) {
       text('begin-error', e instanceof RangeError ? 'Check the date, month and year.' : e.message);
     }
@@ -1221,8 +1405,8 @@ export function journal(api) {
     cleared = false;
   function saveTab() {
     if (cleared) return;
-    const { planet, path, present, future, lunarIndex, mission } = state;
-    api.checkpoint({ page: active, planet, path, present, future, lunarIndex, mission, paused });
+    const { planet, path, present, future, lunarIndex, mission, weekIndex } = state;
+    api.checkpoint({ page: active, planet, path, present, future, lunarIndex, mission, weekIndex, paused });
   }
   window.addEventListener('pagehide', saveTab);
   document.addEventListener('visibilitychange', () => {
@@ -1244,6 +1428,7 @@ export function journal(api) {
     if (Number.isFinite(resume.path)) state.path = clamp(resume.path, 0, 1);
     if (Number.isInteger(resume.lunarIndex)) state.lunarIndex = clamp(resume.lunarIndex, 0, 60);
     if (Number.isInteger(resume.mission)) state.mission = resume.mission;
+    if (Number.isInteger(resume.weekIndex)) state.weekIndex = clamp(resume.weekIndex, 0, 5199);
     state.present = !!resume.present;
     paused = !!resume.paused || reduced;
     motion();

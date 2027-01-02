@@ -103,12 +103,15 @@ export function calendarFacts(b, ms) {
     lastYear = date.year - (date.month < 3 && !(date.day === 29 && date.month === 2) ? 1 : 0);
   const leaps = (y) => Math.floor(y / 4) - Math.floor(y / 100) + Math.floor(y / 400);
   const leapdays = leaps(lastYear) - leaps(firstYear);
+  // Treat these as civil dates. UTC here is just a Gregorian day counter.
+  const today = Date.UTC(date.year, date.month - 1, date.day);
+  const weekday = b.dayOfWeek % 7;
   let match = 0,
     nextSame;
   for (let yr = b.year + 1; yr <= date.year + 400; yr++) {
-    const d = birth.with({ year: yr });
-    if (d.day !== b.day || d.dayOfWeek !== b.dayOfWeek) continue;
-    if (Temporal.PlainDate.compare(d, date) <= 0) match++;
+    const d = new Date(Date.UTC(yr, b.month - 1, b.day));
+    if (d.getUTCDate() !== b.day || d.getUTCDay() !== weekday) continue;
+    if (+d <= today) match++;
     else {
       nextSame = yr;
       break;

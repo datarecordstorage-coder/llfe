@@ -7,7 +7,7 @@
         <path d="M10 10L36 36M36 10L10 36"/><circle cx="23" cy="23" r="2" fill="#e1eff8"/>
       </svg><span>Life Engine</span>
     </button>
-    <button id="edit-date"></button>
+    <button id="edit-date" inert></button>
     <div class="topTools">
       <button id="motion" title="Pause motion" aria-label="Pause motion"><i data-i="Pause"></i></button>
       <button id="notes" data-action="sources">The science</button>
@@ -47,9 +47,10 @@
         <button id="read-sample">Explore a sample <i data-i="ArrowDown"></i></button></div>
     </article>
   </div>
-  <div id="book-foot" hidden>
+  <div id="book-foot" inert>
     <button id="prev-page" aria-label="Previous chapter"><i data-i="ArrowLeft"></i></button>
     <div id="rail"></div>
+    <div id="page-picker"><output for="page-scrub">01 / 14</output><input id="page-scrub" type="range" min="1" max="14" value="1" aria-label="Jump to chapter"></div>
     <button id="next-page"><span>Next</span><i data-i="ArrowRight"></i></button>
   </div>
 </div>

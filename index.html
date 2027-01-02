@@ -2549,7 +2549,7 @@ body:has(dialog[open]) #book {
     padding: 14px 5%;
     background: linear-gradient(#fffefaf5 32%, #fffefa00);
   }
-  #mast.inside #edit-date {
+  #mast #edit-date {
     top: 60px;
     left: 5%;
     transform: none;
@@ -3471,7 +3471,7 @@ body.reading:has(#viewer[open]) #mast {
   .fact span {
     font-size: 12px;
   }
-  #mast.inside #edit-date {
+  #mast #edit-date {
     font-size: 12px;
     top: 55px;
   }
@@ -3664,6 +3664,448 @@ body.reading:has(#viewer[open]) #mast {
     display: inline;
   }
 }
+
+/* The same calendar month through the years */
+#air-trend .plot-track {
+  height: 106px;
+}
+#air-trend {
+  margin: 18px 0 10px;
+}
+#air-reading {
+  min-height: 224px;
+  font-variant-numeric: tabular-nums;
+}
+#air-reading > strong {
+  font-size: 22px;
+  line-height: 44px;
+  letter-spacing: -0.035em;
+}
+#air-reading > p {
+  margin: 5px 0 12px;
+}
+.air-pager {
+  float: right;
+  display: flex;
+  gap: 6px;
+}
+.air-pager .circle {
+  width: 44px;
+  height: 44px;
+  font-size: 21px;
+}
+#air-trend .plot-title {
+  font-size: 14px;
+  flex-wrap: wrap;
+}
+#air-reading .fact {
+  gap: 12px;
+}
+#page-picker {
+  display: none;
+}
+#book > article {
+  contain: layout paint;
+}
+#book-foot,
+#mast {
+  contain: layout;
+}
+#story-9 .flight {
+  border-block: 1px solid #7f5b2424;
+  padding: 12px 0;
+}
+#mission-year {
+  font-variant-numeric: tabular-nums;
+}
+#story-10 .pair {
+  display: grid;
+  gap: 14px;
+}
+#story-10 .pair .fact {
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+#story-10 .pair .fact:first-child strong {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.045em;
+  font-size: clamp(24px, 3.35vw, 54px);
+}
+#story-10 .pair .fact:last-child {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+#story-10 .pair .fact:last-child strong {
+  font-size: 16px;
+  letter-spacing: -0.022em;
+}
+#reader .visual .figure-note {
+  font-weight: 540;
+}
+#story-11 .copy h2 em,
+#story-7 .copy h2 em {
+  color: #116456;
+}
+#story-6 .copy h2 em {
+  color: #6844a6;
+}
+#story-2 .celestial-ring {
+  display: none;
+}
+#story-2 {
+  background:
+    radial-gradient(ellipse at 72% 50%, #f5ab9b66, transparent 53%),
+    linear-gradient(126deg, #fff 12%, #fff0ee);
+}
+#story-7 {
+  background:
+    radial-gradient(ellipse at 22% 50%, #99ddcc70, transparent 52%), linear-gradient(135deg, #f0fbf9, #fff);
+}
+#story-9 {
+  background:
+    radial-gradient(ellipse at 23% 56%, #f4c77747, transparent 54%), linear-gradient(139deg, #fff9ef, #fff);
+}
+#story-8 {
+  background:
+    radial-gradient(ellipse at 73% 44%, #a3bfe54d, transparent 55%), linear-gradient(135deg, #fff, #eef4ff);
+}
+@media (min-width: 1100px) and (min-height: 690px) {
+  #story-9 .copy h2 {
+    line-height: 0.96;
+    margin: 0.19em 0;
+  }
+  #story-9 #mission-year {
+    font-size: 1.36em;
+  }
+  #story-9 .copy h2 em {
+    font-size: 0.77em;
+  }
+  #story-10 .copy h2 {
+    font-size: clamp(48px, 5.2vw, 78px);
+  }
+  #story-3 .leaf,
+  #story-11 .leaf {
+    grid-template-columns: 57% 40%;
+    gap: 3%;
+  }
+  #story-3 .copy .pair,
+  #story-11 .copy .pair {
+    border-block: 1px solid #22716833;
+    padding-block: 18px;
+  }
+  #story-2 .visual,
+  #story-7 .visual {
+    height: min(76vh, 59vw);
+  }
+  #story-8 .copy h2 {
+    font-size: clamp(56px, 6vw, 104px);
+  }
+  #story-8 .copy h2 em {
+    font-weight: 700;
+  }
+  #story-8 .copy {
+    max-width: 580px;
+  }
+  #story-13 .leaf {
+    grid-template-columns: 54% 44%;
+  }
+  #story-13 .copy h2 {
+    font-size: clamp(46px, 5vw, 82px);
+  }
+}
+@media (max-width: 840px), (max-aspect-ratio: 4/5) {
+  #rail {
+    display: none;
+  }
+  #page-picker {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: 1;
+    min-width: 0;
+  }
+  #page-picker output {
+    font-size: 13px;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  #page-picker #page-scrub {
+    margin: 0;
+    flex: 1;
+    min-width: 45px;
+    width: 100%;
+    height: 44px;
+    cursor: pointer;
+    appearance: none;
+    background: linear-gradient(to right, #113450 var(--pct), #12395d28 var(--pct)) center/100% 3px no-repeat;
+    touch-action: pan-y;
+  }
+  #page-scrub::-webkit-slider-thumb {
+    appearance: none;
+    background: #163c5a;
+    border: 2px solid white;
+    box-shadow: 0 1px 5px #132c5e44;
+    width: 16px;
+    height: 16px;
+    border-radius: 100%;
+  }
+  #page-scrub::-moz-range-thumb {
+    background: #163c5a;
+    border: 2px solid white;
+    width: 14px;
+    height: 14px;
+    border-radius: 100%;
+  }
+  #book-foot {
+    display: flex;
+    gap: 14px;
+    padding: 8px 5% max(9px, env(safe-area-inset-bottom));
+    background: linear-gradient(to bottom, transparent, #f8fbffe8 15%, #f8fbff 100%);
+  }
+  #reader #next-page {
+    font-size: 14px;
+    min-width: 59px;
+    min-height: 44px;
+    gap: 5px;
+  }
+  #reader #motion,
+  #reader #prev-page,
+  #reader .circle,
+  #viewer .circle {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  #reader #chapters,
+  #read-sample,
+  #precise,
+  #reader #back-cover {
+    min-height: 44px;
+  }
+  #reader .cover-bottom button {
+    font-size: 13px;
+  }
+  #reader .cover-bottom > span {
+    font-size: 11px;
+  }
+  #reader #precise {
+    padding: 5px;
+    font-size: 13px;
+  }
+  #reader #begin-form .date-box input {
+    font-size: 16px;
+    height: 44px;
+  }
+  #reader #begin-form button {
+    font-size: 14px;
+  }
+  #reader #begin-form {
+    margin-bottom: 0;
+  }
+  #reader #mast {
+    padding: 10px 5%;
+  }
+  #mast #edit-date {
+    top: 48px;
+    min-height: 34px;
+    font-size: 13px;
+  }
+  #book .spread .leaf {
+    padding-top: 83px;
+    padding-bottom: 71px;
+  }
+  #reader .visual .figure-note {
+    padding: 6px 9px;
+    min-height: 30px;
+    font-size: 12px;
+  }
+  #reader .figure-note::before {
+    inset: -7px -4px;
+  }
+  #reader .chart-open {
+    width: 42px;
+    height: 44px;
+  }
+  #reader .chart-wrap {
+    padding-right: 49px;
+  }
+  #reader .series-chart .plot-title,
+  #reader .series-chart .plot-title output,
+  #reader .series-chart small {
+    font-size: 13px;
+    font-weight: 600;
+  }
+  #reader .series-chart .plot-title {
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  #reader .series-chart .plot-track {
+    height: clamp(39px, 5.7svh, 62px);
+  }
+  #reader .copy .links button {
+    font-size: 14px;
+    min-height: 44px;
+  }
+  #reader .copy .links {
+    gap: 12px;
+  }
+  #reader .copy .fact span {
+    font-size: 12px;
+    line-height: 1.25;
+  }
+  #reader .copy .sentence {
+    font-size: clamp(15px, 4vw, 18px);
+    line-height: 1.36;
+  }
+  #story-5 .chooser button,
+  #story-5 .chooser select {
+    font-size: 14px;
+    min-height: 42px;
+  }
+  #story-5 .chooser {
+    gap: 10px;
+  }
+  #story-9 .flight {
+    padding: 6px 0;
+  }
+  #story-10 .pair {
+    gap: 7px;
+    margin: 15px 0;
+  }
+  #story-10 .pair .fact:first-child strong {
+    font-size: clamp(24px, 7.4vw, 36px);
+  }
+  #story-10 .pair .fact:last-child strong {
+    font-size: 14px;
+  }
+  #story-9 #mission-year {
+    font-size: 1.2em;
+  }
+  #story-8 .copy h2 em {
+    display: inline;
+  }
+  #story-2,
+  #story-9,
+  #story-7,
+  #story-8 {
+    background-position: 50% 10%;
+    background-size:
+      100% 66%,
+      100% 100%;
+    background-repeat: no-repeat;
+  }
+  #story-1 .visual,
+  #story-9 .visual,
+  #story-5 .visual {
+    height: clamp(136px, 29svh, 350px);
+  }
+  #story-8 .visual {
+    height: clamp(150px, 26svh, 320px);
+  }
+}
+@media (max-width: 374px) {
+  #reader #mast .topTools {
+    gap: 6px;
+  }
+  #reader #chapters {
+    padding-inline: 11px;
+  }
+  #reader #precise,
+  #reader .cover-bottom button {
+    font-size: 12.5px;
+  }
+  #reader #begin-form button {
+    padding-inline: 11px;
+    font-size: 13px;
+  }
+  #reader .copy .links button {
+    font-size: 13px;
+  }
+  #reader .copy .links button.ink-btn {
+    padding-inline: 12px;
+  }
+  #reader .copy .links {
+    gap: 8px;
+  }
+  #reader #book-foot {
+    gap: 9px;
+  }
+  #page-picker {
+    gap: 7px;
+  }
+  #reader .series-chart .plot-title,
+  #reader .series-chart .plot-title output,
+  #reader .series-chart small {
+    font-size: 12px;
+  }
+}
+@media (max-height: 760px) and (max-width: 840px) {
+  #book .spread .leaf {
+    padding-top: 80px;
+    padding-bottom: 64px;
+    gap: 15px;
+  }
+  #story-8 .visual,
+  #story-9 .visual,
+  #story-1 .visual,
+  #story-5 .visual {
+    height: clamp(129px, 23svh, 173px);
+  }
+  #reader .copy .links button {
+    min-height: 42px;
+  }
+  #story-10 .pair {
+    margin: 10px 0;
+  }
+}
+@media (max-height: 680px) and (max-width: 840px) {
+  #story-8 .visual,
+  #story-9 .visual,
+  #story-1 .visual,
+  #story-5 .visual {
+    height: 122px;
+  }
+  #reader .copy .sentence {
+    font-size: 14px;
+  }
+  #reader .copy h2 {
+    font-size: 28px;
+    margin: 8px 0;
+  }
+  #reader .series-chart {
+    margin: 7px 0;
+  }
+  #reader .series-chart .plot-track {
+    height: 33px;
+  }
+  #reader .copy .pair {
+    margin: 8px 0;
+  }
+  #reader #mast {
+    padding-block: 5px;
+  }
+  #mast #edit-date {
+    top: 41px;
+  }
+  #book .spread .leaf {
+    padding-top: 74px;
+    padding-bottom: 62px;
+  }
+  #reader .cover-bottom {
+    bottom: 1.6%;
+  }
+  #story-5 .chooser {
+    gap: 6px;
+  }
+}
+
+#book-foot[inert],
+#edit-date[inert] {
+  visibility: hidden;
+  pointer-events: none;
+}
 #clock-piece.still-clock{--poster:url(./data/posters/0.webp)}
 #exhibit-1.no-gl{--plate:url(./data/posters/1.webp)}
 #exhibit-2.no-gl{--plate:url(./data/posters/2.webp)}
@@ -3689,7 +4131,7 @@ body.reading:has(#viewer[open]) #mast {
         <path d="M10 10L36 36M36 10L10 36"/><circle cx="23" cy="23" r="2" fill="#e1eff8"/>
       </svg><span>Life Engine</span>
     </button>
-    <button id="edit-date"></button>
+    <button id="edit-date" inert></button>
     <div class="topTools">
       <button id="motion" title="Pause motion" aria-label="Pause motion"><i data-i="Pause"></i></button>
       <button id="notes" data-action="sources">The science</button>
@@ -3729,9 +4171,10 @@ body.reading:has(#viewer[open]) #mast {
         <button id="read-sample">Explore a sample <i data-i="ArrowDown"></i></button></div>
     </article>
   </div>
-  <div id="book-foot" hidden>
+  <div id="book-foot" inert>
     <button id="prev-page" aria-label="Previous chapter"><i data-i="ArrowLeft"></i></button>
     <div id="rail"></div>
+    <div id="page-picker"><output for="page-scrub">01 / 14</output><input id="page-scrub" type="range" min="1" max="14" value="1" aria-label="Jump to chapter"></div>
     <button id="next-page"><span>Next</span><i data-i="ArrowRight"></i></button>
   </div>
 </div>
@@ -3887,5 +4330,5 @@ body.reading:has(#viewer[open]) #mast {
     if (location.hash==='#classic'||new URLSearchParams(location.search).has('d')) {
       document.write('<script src="./assets/classic.js"><\/script>');
     }
-    </script><script src="./assets/life.js?v=83b5f8d73232"></script>
+    </script><script src="./assets/life.js?v=25a37f66f017"></script>
 </body></html>

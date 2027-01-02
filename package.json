@@ -11,6 +11,7 @@
     "graph": "graphify update src",
     "test:reader": "node tests/reader.mjs",
     "test:animation": "node tests/animation.mjs",
+    "test:stress": "node tests/stress.mjs",
     "test:motion": "node tests/motion.mjs",
     "test:resume": "node tests/resume.mjs",
     "test:all": "npm test && npm run build && npm run test:reader && npm run test:resume && npm run test:animation && npm run test:ui",
